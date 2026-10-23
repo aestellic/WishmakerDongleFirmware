@@ -1,7 +1,15 @@
-//! GBA multiboot: the protocol (`gba.rs`) streams the ROM straight from a FAT
-//! file, and `pio.rs` provides the link-port hardware it runs over.
+//! Everything on the GBA side of the cable.
+//!
+//! - [`multiboot`]: the multiboot protocol. It is written against the
+//!   [`Link`] trait and knows nothing about the RP2040.
+//! - [`pio`]: the RP2040 implementation of [`Link`], using a PIO state machine.
 
-mod gba;
+pub mod multiboot;
+// Only built for the Pico: the HAL drags in the RP2040 interrupt table, which
+// won't link into the PC test binary.
+#[cfg(target_os = "none")]
 pub mod pio;
+pub use multiboot::*;
 
-pub use gba::{upload, Link, UploadError};
+#[cfg(test)]
+pub(crate) mod mock;

@@ -1,24 +1,21 @@
-# Storage migration status
+# Implementation status
 
-This change adds the first reusable storage layer for the external microSD + `rust-fatfs` design.
+## Done
 
-## Included in this patch
+- `rp-pico` updated from 0.6 to 0.9. `embedded-hal` 0.2 is still used for GPIO; the 1.0 crates are used by the SD driver and the timer.
+- ROMs are read from a microSD card (SPI0, GP4-GP7) instead of being embedded with `include_bytes!`.
+  - `embedded-sdmmc` is used **only** as the SD block driver.
+  - `rust-fatfs` handles the filesystem, via the adapter in `src/storage/fatfs_disk.rs` (512-byte blocks, one cached sector).
+- The upload streams from the file in 512-byte chunks, so the ROM never has to fit in RAM.
+- The GBA link runs on a PIO0 state machine (GP10-GP12) instead of the SPI peripheral.
+- Protocol and storage code is in a library (`src/lib.rs`) with unit tests that run on the PC (`cargo test-host`):
+  - a full upload against a simulated GBA, including padding, size limits, bad headers, a late or missing GBA, and CRC errors,
+  - the SD adapter on a RAM disk, including formatting a FAT volume, writing `mb_1.gba` and uploading it after a remount.
+- Builds and links for `thumbv6m-none-eabi` with no compiler, clippy or rustdoc warnings.
 
-- Updates `rp-pico` from 0.6 to 0.9.
-- Keeps `embedded-hal` 0.2 available for the existing GBA SPI code while adding the 1.0 ecosystem used by the SD driver.
-- Adds `embedded-sdmmc` as a **block-device / SD transport driver only**.
-- Pins upstream `rust-fatfs` to a commit containing the 0.4 no-std I/O traits used by `FatfsDisk`.
-- Adds `src/storage/fatfs_disk.rs`, a byte-stream adapter that maps arbitrary reads, writes, and seeks to 512-byte block operations, with a single-sector cache and explicit flush handling.
+## To do
 
-## Not yet integrated / not hardware-verified
-
-This is not yet a complete firmware migration. The current `main.rs` still embeds ROMs with `include_bytes!` and still uses SPI0 for the GBA protocol. The following steps remain before this should be treated as a firmware build for the revised PCB:
-
-1. Confirm the actual SD socket GPIO assignment from the current PCB revision and initialize the SD `SpiDevice` at the required startup clock.
-2. Replace compile-time ROM embedding with FAT file handles for `mb_1.gba`, `mb_2.gba`, and `mb_3.gba`.
-3. Refactor GBA ROM transmission to stream from a file rather than require the entire ROM as a RAM slice.
-4. Port the existing GBA SPI transfer routine to a PIO state machine and validate mode/timing against the actual link-port wiring.
-5. Implement USB Mass Storage and an explicit ownership handoff so the PC and firmware never access the FAT filesystem concurrently.
-6. Run `cargo check --target thumbv6m-none-eabi`, format/lint checks, and hardware tests with a FAT-formatted card and GBA.
-
-The build environment used to prepare this patch did not contain `cargo`/`rustc`, so compilation could not be run here. Do not flash this intermediate patch as a completed firmware image.
+1. Check the SD socket and link port GPIOs against the current PCB revision.
+2. Test on hardware with a FAT-formatted card and a GBA. The PIO driver (`src/gba/pio.rs`) can't be unit tested; watch the link timing (`INTER_TRANSFER_GAP_US`) in particular.
+3. Raise the SD SPI clock once the card has been initialised (it currently stays at 400 kHz).
+4. USB Mass Storage, with an explicit handoff so the PC and the firmware never use the FAT filesystem at the same time. `usb-device` and `usbd_scsi` are already in `Cargo.toml` for this.

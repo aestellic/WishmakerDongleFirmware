@@ -12,7 +12,6 @@ rustflags = [
   "-C", "linker=flip-link",
   "-C", "link-arg=--nmagic",
   "-C", "link-arg=-Tlink.x",
-  "-C", "link-arg=-Tdefmt.x",
 
   # Code-size optimizations.
   #   trap unreachable can save a lot of space, but requires nightly compiler.
@@ -25,5 +24,6 @@ rustflags = [
 [build]
 target = "thumbv6m-none-eabi"
 
-[env]
-DEFMT_LOG = "debug"
+[alias]
+# Unit tests run on the PC, not the Pico.
+test-host = "test --target host-tuple"

@@ -7,13 +7,45 @@ This project is provided as-is, without any warranty.
 > [!WARNING]
 > This firmware (and its associated project) are a work-in-progress and are currently incomplete.
 
+## How it works
+
+At power-on the Pico reads the 3-position switch, opens the matching ROM
+(`mb_1.gba`, `mb_2.gba` or `mb_3.gba`) from the root of a FAT-formatted
+microSD card, and keeps sending it over the link cable until a GBA in
+multiboot mode accepts it.
+
+- LED on: upload finished.
+- Three blinks, then off: the file is missing or isn't a valid multiboot ROM.
+
+| GPIO       | Function                       |
+|------------|--------------------------------|
+| GP4..GP7   | microSD (SPI0: MISO, CS, SCK, MOSI) |
+| GP10       | Link port SC                   |
+| GP11       | Link port SI (Pico -> GBA)     |
+| GP12       | Link port SO (GBA -> Pico)     |
+| GP14, GP15 | ROM select switch              |
+
 ## Running
 
-1. Copy your multiboot roms to `mb_1.gba`, `mb_2.gba`, and `mb_3.gba` in the repo directory
-2. Hold the pico reset button
+1. Copy your multiboot ROMs to the root of a FAT-formatted microSD card as `mb_1.gba`, `mb_2.gba` and `mb_3.gba`
+2. Hold the Pico's BOOTSEL button
 3. Connect it to the computer
-4. Run `cargo run --release`
-5. Eject and reset the pico
+4. Run `cargo run --release` (needs [`flip-link`](https://github.com/knurling-rs/flip-link) and [`picotool`](https://github.com/raspberrypi/picotool))
+5. Insert the card and reset the Pico
+
+## Tests
+
+The protocol and SD card code have unit tests that run on your PC (no Pico needed):
+
+```sh
+cargo test-host
+```
+
+That's an alias for `cargo test --target host-tuple`, set in `.cargo/config.toml`.
+
+## Documentation
+
+The code is documented with rustdoc. Run `cargo doc --open` to browse it.
 
 ## Credits
 
@@ -25,8 +57,4 @@ References:
 - https://github.com/tangrs/usb-gba-multiboot
 - https://problemkaputt.de/gbatek.htm
 
-## External microSD / rust-fatfs migration
-
-The storage migration is in progress. The current patch adds a `FatfsDisk` adapter in `src/storage/` that lets upstream `rust-fatfs` use a 512-byte block device. `embedded-sdmmc` is retained only as the low-level SD-card block driver; its FAT filesystem API is not used.
-
-See [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) for the exact scope and remaining integration work. The current application entry point still uses build-time ROM embedding, so this patch is not yet the final SD/PIO/USB firmware.
+See [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) for what is done and what is still missing.

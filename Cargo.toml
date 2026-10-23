@@ -3,10 +3,8 @@ edition = "2021"
 name = "mb-adv-firmware"
 version = "0.1.0"
 
-# no_std firmware: there is no `test` crate for thumbv6m-none-eabi
 [[bin]]
 name = "mb-adv-firmware"
-path = "src/main.rs"
 test = false
 bench = false
 
@@ -14,27 +12,23 @@ bench = false
 cortex-m = "0.7"
 cortex-m-rt = "0.7"
 embedded-hal = { version = "0.2.7", features = ["unproven"] }
-embedded-hal-1 = { package = "embedded-hal", version = "1.0" } # Traits required by embedded-sdmmc 0.7
-embedded-hal-bus = "0.2" # SpiDevice wrapper around the rp2040 SPI bus
-portable-atomic = { version = "1", features = ["critical-section"] } # Cortex-M0+ has no atomic CAS; needed by embedded-hal-bus
 fugit = "0.3"
-pio = "0.2"
-pio-proc = "0.2" # pio_asm! for the GBA link-port state machine
-
-defmt = "0.3"
-defmt-rtt = "0.3"
 panic-halt = "0.2.0"
+embedded-hal-1 = { package = "embedded-hal", version = "1.0.0" }
+embedded-hal-bus = "0.1"
+pio = "0.2.1"
+pio-proc = "0.2.2"
 
-# Updated to the latest stable rp-rs ecosystem
+# Board support (rp2040-hal is pulled in through this)
 rp-pico = "0.9"
 
-# USB Mass Storage stack for the PC connection
+# USB Mass Storage, not wired up yet (see IMPLEMENTATION_STATUS.md)
 usb-device = "0.3"
 usbd_scsi = "0.1"
 
-# Hybrid Storage Stack
-embedded-sdmmc = "0.7" # Used for the raw physical SPI SD Card block driver
-fatfs = { git = "https://github.com/rafalh/rust-fatfs", default-features = false } # Used for the no_std FAT parser
+# microSD: embedded-sdmmc is only used as the SPI block driver, fatfs does the filesystem
+embedded-sdmmc = "0.7"
+fatfs = { git = "https://github.com/rafalh/rust-fatfs", default-features = false }
 
 # cargo build/run
 [profile.dev]
