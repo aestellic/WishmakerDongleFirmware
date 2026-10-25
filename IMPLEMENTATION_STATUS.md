@@ -11,13 +11,14 @@
 - Protocol and storage code is in a library (`src/lib.rs`) with unit tests that run on the PC (`cargo test-host`):
   - a full upload against a simulated GBA, including padding, size limits, bad headers, a late or missing GBA, and CRC errors,
   - the SD adapter on a RAM disk, including formatting a FAT volume, writing `mb_1.gba` and uploading it after a remount.
+- Logs over the Pico's USB port as a serial device, and the LED repeats a blink code on fatal errors (see the README).
 - Builds and links for `thumbv6m-none-eabi` with no compiler, clippy or rustdoc warnings.
 
 ## To do
 
 1. Test on hardware with a FAT-formatted card and a GBA. The PIO driver (`src/gba/pio.rs`) can't be unit tested; watch the link timing (`INTER_TRANSFER_GAP_US`) in particular.
 2. Raise the SD SPI clock once the card has been initialised (it currently stays at 400 kHz).
-3. USB Mass Storage, with an explicit handoff so the PC and the firmware never use the FAT filesystem at the same time. `usb-device` and `usbd_scsi` are already in `Cargo.toml` for this.
+3. USB Mass Storage, with an explicit handoff so the PC and the firmware never use the FAT filesystem at the same time. `usb-device` is already used for the log port, and `usbd_scsi` is in `Cargo.toml` for this. The log serial port and Mass Storage can share the USB connection as a composite device.
 4. Allow passing picotool directory as environment variable at compile time.
 5. Create more detailed instructions for building and compiling firmware (`rustup target add thumbv6m-none-eabi`, setting up picotool and flip-link, how to build .uf2 file, etc.)
 6. Move unit test instructions to separate markdown file.

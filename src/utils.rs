@@ -29,19 +29,29 @@ use embedded_hal::digital::v2::OutputPin;
 // STATUS LED
 // =============================================================================
 
-/// Blinks `led` three times, then turns it off and stops for good.
+/// Blink codes, so a failure can be told apart without a PC attached.
+pub mod blink {
+    /// The SD card doesn't answer, or has no FAT filesystem on it.
+    pub const SD_CARD: u32 = 2;
+    /// The selected `mb_N.gba` isn't on the card.
+    pub const NO_ROM: u32 = 3;
+    /// The ROM is there but isn't a usable multiboot image.
+    pub const BAD_ROM: u32 = 4;
+}
+
+/// Blinks `led` `count` times, pauses, and repeats forever.
 ///
-/// Used for errors that retrying can't fix, like a missing or broken ROM
-/// file. Halting here also means nothing else goes out on the link port.
-pub fn blink_error_and_halt<PIN: OutputPin>(led: &mut PIN, delay: &mut Delay) -> ! {
-    for _ in 0..3 {
-        let _ = led.set_high();
-        delay.delay_ms(150);
-        let _ = led.set_low();
-        delay.delay_ms(150);
-    }
+/// Used for errors that retrying can't fix. Nothing else goes out on the
+/// link port after this, but the USB log keeps running.
+pub fn blink_error_and_halt<PIN: OutputPin>(led: &mut PIN, delay: &mut Delay, count: u32) -> ! {
     loop {
-        cortex_m::asm::wfi();
+        for _ in 0..count {
+            let _ = led.set_high();
+            delay.delay_ms(200);
+            let _ = led.set_low();
+            delay.delay_ms(200);
+        }
+        delay.delay_ms(1200);
     }
 }
 

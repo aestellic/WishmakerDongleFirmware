@@ -7,19 +7,20 @@
 #![no_std]
 #![no_main]
 
+mod usb_log;
 mod utils;
 
 use cortex_m::delay::Delay;
 use embedded_hal::digital::v2::OutputPin;
+use log::{debug, error, info, warn};
 use mb_adv_firmware::gba::{self, pio::GbaLink, UploadError};
-use panic_halt as _;
 use rp_pico::entry;
 use rp_pico::hal::{
     clocks::init_clocks_and_plls, gpio::FunctionPio0, pac, pio::PIOExt, sio::Sio, timer::Timer,
     watchdog::Watchdog, Clock,
 };
 
-use utils::blink_error_and_halt;
+use utils::{blink, blink_error_and_halt};
 
 /// Called by `cortex-m-rt` after reset.
 #[entry]
@@ -55,14 +56,33 @@ fn main() -> ! {
     );
 
     // =========================================================================
+    // USB LOG
+    // =========================================================================
+    // First, so everything after this can be seen in a serial terminal.
+    usb_log::init(
+        pac.USBCTRL_REGS,
+        pac.USBCTRL_DPRAM,
+        clocks.usb_clock,
+        &mut pac.RESETS,
+    );
+    info!("mb_adv firmware {}", env!("CARGO_PKG_VERSION"));
+
+    // =========================================================================
     // DIAGNOSTICS & SWITCH HARDWARE
     // =========================================================================
     let (mut status_led, target_filename) = crate::init_diagnostics_and_switches!(pins);
+    info!("switch selects {}", target_filename);
 
     // =========================================================================
     // STORAGE STACK (SPI & FATFS)
     // =========================================================================
-    let fs = mb_adv_firmware::init_storage_stack!(pins, pac, clocks, timer);
+    let fs = match mb_adv_firmware::init_storage_stack!(pins, pac, clocks, timer) {
+        Ok(fs) => fs,
+        Err(e) => {
+            error!("can't mount the SD card: {:?}", e);
+            blink_error_and_halt(&mut status_led, &mut delay, blink::SD_CARD);
+        }
+    };
     let root_dir = fs.root_dir();
 
     // =========================================================================
@@ -83,30 +103,47 @@ fn main() -> ! {
     // =========================================================================
     loop {
         // Reopen the file on every attempt so each upload starts from offset 0.
-        let Ok(mut rom) = root_dir.open_file(target_filename) else {
-            blink_error_and_halt(&mut status_led, &mut delay);
+        let mut rom = match root_dir.open_file(target_filename) {
+            Ok(rom) => rom,
+            Err(e) => {
+                error!("can't open {}: {:?}", target_filename, e);
+                blink_error_and_halt(&mut status_led, &mut delay, blink::NO_ROM);
+            }
         };
 
         match gba::upload(&mut link, &mut rom) {
             Ok(()) => {
                 let _ = status_led.set_high();
-                // Done. Nothing has interrupts enabled, so this sleeps for good.
+                info!("done, the GBA should be running {}", target_filename);
+                // Only the USB interrupt is left running.
                 loop {
                     cortex_m::asm::wfi();
                 }
             }
-            Err(UploadError::NoGba | UploadError::Protocol | UploadError::CrcMismatch) => {
-                // GBA not there yet, or the link glitched: just try again.
+            Err(UploadError::NoGba) => {
+                debug!("no GBA yet, still trying");
             }
-            Err(
-                UploadError::Fs
-                | UploadError::TooSmall
-                | UploadError::TooBig
-                | UploadError::BadHeader,
-            ) => {
-                // Retrying won't fix a bad file.
-                blink_error_and_halt(&mut status_led, &mut delay);
+            Err(e @ (UploadError::Protocol | UploadError::CrcMismatch)) => {
+                warn!("upload failed ({:?}), starting over", e);
+            }
+            Err(UploadError::Fs) => {
+                error!("reading {} from the SD card failed", target_filename);
+                blink_error_and_halt(&mut status_led, &mut delay, blink::SD_CARD);
+            }
+            Err(e @ (UploadError::TooSmall | UploadError::TooBig | UploadError::BadHeader)) => {
+                error!("{} isn't a usable multiboot ROM ({:?})", target_filename, e);
+                blink_error_and_halt(&mut status_led, &mut delay, blink::BAD_ROM);
             }
         }
+    }
+}
+
+/// Logs the panic message over USB, then stops. The USB interrupt keeps
+/// running, so the message still reaches the terminal.
+#[panic_handler]
+fn panic(info: &core::panic::PanicInfo) -> ! {
+    error!("{}", info);
+    loop {
+        cortex_m::asm::wfi();
     }
 }

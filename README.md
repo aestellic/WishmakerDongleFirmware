@@ -15,7 +15,7 @@ microSD card, and keeps sending it over the link cable until a GBA in
 multiboot mode accepts it.
 
 - LED on: upload finished.
-- Three blinks, then off: the file is missing or isn't a valid multiboot ROM.
+- Repeating blinks: something went wrong, see [Debugging](#debugging).
 
 | GPIO                  | Function                            |
 |-----------------------|-------------------------------------|
@@ -32,6 +32,44 @@ multiboot mode accepts it.
 3. Connect it to the computer
 4. Run `cargo run --release` (needs [`flip-link`](https://github.com/knurling-rs/flip-link) and [`picotool`](https://github.com/raspberrypi/picotool))
 5. Insert the card and reset the Pico
+
+## Debugging
+
+### Blink codes
+
+If the LED keeps repeating a number of blinks, the firmware stopped because of an error it can't retry:
+
+| Blinks | Problem |
+|--------|---------|
+| 2 | SD card not answering, or no FAT filesystem on it |
+| 3 | The selected `mb_N.gba` isn't on the card |
+| 4 | The file isn't a usable multiboot ROM (bad header, too small, or over 256 KB) |
+
+No blinking and no light means it's still waiting for the GBA, or an upload keeps failing. Check the USB log for that.
+
+### USB log
+
+The firmware also works as a USB serial port, so you don't need the SWD pins to see what it's doing.
+
+1. Plug the Pico into your PC with the normal USB cable (no BOOTSEL).
+2. Open the new serial port in any terminal: PuTTY or the Arduino serial monitor on Windows (it shows up as a COM port), `screen /dev/ttyACM0` on Linux, `screen /dev/tty.usbmodem*` on macOS. The baud rate doesn't matter.
+3. Power the GBA on with no cartridge in.
+
+The log is kept from boot, so it's fine to open the terminal a bit late. A healthy run looks roughly like this:
+
+```text
+      12 INFO  mb_adv firmware 0.1.0
+      12 INFO  switch selects mb_1.gba
+     180 INFO  SD card found, 30436 MB
+     215 INFO  ROM is 28672 bytes (28672 with padding), waiting for GBA
+    5902 INFO  GBA found
+    6050 DEBUG header sent, client data 0x5a
+    6121 DEBUG sending 28480 bytes of program
+    6431 INFO  upload done, CRC 0x1c2b
+    6431 INFO  done, the GBA should be running mb_1.gba
+```
+
+While it's waiting, it prints `waiting for GBA, last reply ...` every few seconds. That reply value is the main clue when nothing happens: `0x00000000` means nothing is driving the SO line at all (wiring, or the GBA isn't powered).
 
 ## Tests
 

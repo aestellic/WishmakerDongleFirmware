@@ -16,6 +16,7 @@
 //!   <https://github.com/tangrs/usb-gba-multiboot>
 
 use fatfs::{Read, Seek, SeekFrom};
+use log::{debug, info, warn};
 
 // =============================================================================
 // PROTOCOL CONSTANTS
@@ -130,15 +131,16 @@ fn crc_step(mut crc: u32, data: u32) -> u32 {
 ///
 /// Gives up with [`UploadError::NoGba`] after roughly 200 tries.
 fn find_gba<L: Link>(link: &mut L) -> Result<(), UploadError> {
-    for _ in 0..200 {
+    let mut reply = 0;
+    for attempt in 0..200 {
         let mut hits = 0u8;
         for _ in 0..200 {
             // 0x6202 is the master's poll: 0x62 means "looking for slaves" and
             // bit 1 of the low nibble stands for slave 1. A GBA waiting for
             // multiboot answers 0x7202 ("slave 1 here") in the upper 16 bits.
             // We want 15 of those in a row.
-            let reply = (link.transfer(0x6202) >> 16) as u16;
-            if reply == 0x7202 {
+            reply = link.transfer(0x6202);
+            if (reply >> 16) as u16 == 0x7202 {
                 hits += 1;
                 if hits == 15 {
                     break;
@@ -148,9 +150,18 @@ fn find_gba<L: Link>(link: &mut L) -> Result<(), UploadError> {
                 link.delay_ms(2);
             }
         }
-        // 0x6102: "recognition ok", with bit 1 set for slave 1.
-        if hits == 15 && (link.transfer(0x6102) >> 16) as u16 == 0x7202 {
-            return Ok(());
+        if hits == 15 {
+            // 0x6102: "recognition ok", with bit 1 set for slave 1.
+            let ack = link.transfer(0x6102);
+            if (ack >> 16) as u16 == 0x7202 {
+                info!("GBA found");
+                return Ok(());
+            }
+            warn!("GBA answered polls but not recognition ok: {:#010x}", ack);
+        } else if attempt % 10 == 0 {
+            // The last reply is the best clue when nothing works. SO has a
+            // pull-down, so 0x00000000 means nothing is driving it at all.
+            debug!("waiting for GBA, last reply {:#010x}", reply);
         }
         link.delay_ms(62); // GBATEK: wait about 1/16 s, then start over
     }
@@ -179,17 +190,24 @@ pub fn upload<L: Link, R: Read + Seek>(link: &mut L, rom: &mut R) -> Result<(), 
     // Round the part after the header up to a multiple of 16.
     let total = HEADER_LEN + ((size.saturating_sub(HEADER_LEN) + 0xF) & !0xF);
     if total < MIN_TOTAL {
+        warn!("ROM is {} bytes, the minimum is {}", size, MIN_TOTAL);
         return Err(UploadError::TooSmall);
     }
     if total > MAX_TOTAL {
+        warn!("ROM is {} bytes, the maximum is {}", size, MAX_TOTAL);
         return Err(UploadError::TooBig);
     }
 
     let mut hdr = [0u8; HEADER_LEN as usize];
     if read_full(rom, &mut hdr)? != hdr.len() || !header_checksum_ok(&hdr) {
+        warn!("ROM header checksum is wrong, is this a multiboot ROM?");
         return Err(UploadError::BadHeader);
     }
     // The file cursor is now at 0xC0, the start of the program.
+    info!(
+        "ROM is {} bytes ({} with padding), waiting for GBA",
+        size, total
+    );
 
     // --- 2. Find the GBA ---
     find_gba(link)?;
@@ -207,16 +225,24 @@ pub fn upload<L: Link, R: Read + Seek>(link: &mut L, rom: &mut R) -> Result<(), 
     // random "client data" byte.
     let client_data = {
         let mut client_data = None;
+        let mut reply = 0;
         for _ in 0..1000 {
-            let reply = (link.transfer(0x6300 | PALETTE as u32) >> 16) as u16;
+            reply = (link.transfer(0x6300 | PALETTE as u32) >> 16) as u16;
             if reply >> 8 == 0x73 {
                 client_data = Some((reply & 0xFF) as u8);
                 break;
             }
             link.delay_ms(1);
         }
-        client_data.ok_or(UploadError::Protocol)?
+        client_data.ok_or_else(|| {
+            warn!(
+                "no answer to the palette after the header, last reply {:#06x}",
+                reply
+            );
+            UploadError::Protocol
+        })?
     };
+    debug!("header sent, client data {:#04x}", client_data);
     // hh = 0x11 + client data of slaves 1..3. Slaves 2 and 3 aren't there,
     // so they count as 0xFF.
     let handshake = 0x11u8
@@ -230,9 +256,11 @@ pub fn upload<L: Link, R: Read + Seek>(link: &mut L, rom: &mut R) -> Result<(), 
     let len_info = ((total - HEADER_LEN) / 4 - 0x34) as u16;
     let reply = link.transfer(len_info as u32);
     if (reply >> 24) as u8 != 0x73 {
+        warn!("unexpected answer to the length info: {:#010x}", reply);
         return Err(UploadError::Protocol);
     }
     let random = ((reply >> 16) & 0xFF) as u8;
+    debug!("sending {} bytes of program", total - HEADER_LEN);
 
     // --- 6. Set up the CRC and the key stream (normal mode values) ---
     let mut crc: u32 = 0xC387;
@@ -249,7 +277,8 @@ pub fn upload<L: Link, R: Read + Seek>(link: &mut L, rom: &mut R) -> Result<(), 
         let want = ((total - ptr) as usize).min(chunk.len());
         let got = read_full(rom, &mut chunk[..want])?;
         chunk[got..want].fill(0); // zero padding past the end of the file
-                                  // `want` is always a multiple of 16, so there's no remainder.
+
+        // `want` is always a multiple of 16, so there's no remainder.
         for word in chunk[..want].as_chunks::<4>().0 {
             let data = u32::from_le_bytes(*word);
             crc = crc_step(crc, data); // the CRC covers the plain data
@@ -266,21 +295,26 @@ pub fn upload<L: Link, R: Read + Seek>(link: &mut L, rom: &mut R) -> Result<(), 
     crc = crc_step(crc, crc_final) & 0xFFFF;
     link.transfer(0x0065); // "main block done, ask for CRC"
     let mut ready = false;
+    let mut reply = 0;
     for _ in 0..10_000 {
         // 0x0074 means the GBA is still busy, 0x0075 means it's ready.
-        if (link.transfer(0x0065) >> 16) as u16 == 0x0075 {
+        reply = (link.transfer(0x0065) >> 16) as u16;
+        if reply == 0x0075 {
             ready = true;
             break;
         }
     }
     if !ready {
+        warn!("GBA never got ready for the CRC, last reply {:#06x}", reply);
         return Err(UploadError::Protocol);
     }
     link.transfer(0x0066); // "CRC follows"
     let gba_crc = (link.transfer(crc) >> 16) as u16; // the GBA answers with its own CRC
     if gba_crc as u32 == crc {
+        info!("upload done, CRC {:#06x}", crc);
         Ok(())
     } else {
+        warn!("CRC mismatch: ours {:#06x}, GBA's {:#06x}", crc, gba_crc);
         Err(UploadError::CrcMismatch)
     }
 }

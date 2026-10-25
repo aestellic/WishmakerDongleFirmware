@@ -13,7 +13,8 @@ cortex-m = "0.7"
 cortex-m-rt = "0.7"
 embedded-hal = { version = "0.2.7", features = ["unproven"] }
 fugit = "0.3"
-panic-halt = "0.2.0"
+critical-section = "1.2"
+log = "0.4"
 embedded-hal-1 = { package = "embedded-hal", version = "1.0.0" }
 embedded-hal-bus = "0.1"
 pio = "0.2.1"
@@ -22,13 +23,14 @@ pio-proc = "0.2.2"
 # Board support (rp2040-hal is pulled in through this)
 rp-pico = "0.9"
 
-# USB Mass Storage, not wired up yet (see IMPLEMENTATION_STATUS.md)
+# USB: serial port for logs now, Mass Storage later (see IMPLEMENTATION_STATUS.md)
 usb-device = "0.3"
 usbd_scsi = "0.1"
+usbd-serial = "0.2"
 
 # microSD: embedded-sdmmc is only used as the SPI block driver, fatfs does the filesystem
 embedded-sdmmc = "0.7"
-fatfs = { git = "https://github.com/rafalh/rust-fatfs", default-features = false }
+fatfs = { git = "https://github.com/rafalh/rust-fatfs", default-features = false, features = ["log_level_warn"] }
 
 # cargo build/run
 [profile.dev]

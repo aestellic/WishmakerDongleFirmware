@@ -58,7 +58,7 @@ impl<D: BlockDevice> SdCardFatfsBridge<D> {
                 blocks[0].contents.copy_from_slice(&self.sector_cache);
                 self.sd_device
                     .write(&blocks, BlockIdx(idx))
-                    .map_err(|_| ())?;
+                    .map_err(|e| log::error!("SD write to block {} failed: {:?}", idx, e))?;
             }
             self.cache_dirty = false;
         }
@@ -77,7 +77,7 @@ impl<D: BlockDevice> SdCardFatfsBridge<D> {
         let mut blocks = [Block::new(); 1];
         self.sd_device
             .read(&mut blocks, BlockIdx(sector_idx), "read")
-            .map_err(|_| ())?;
+            .map_err(|e| log::error!("SD read of block {} failed: {:?}", sector_idx, e))?;
         self.sector_cache.copy_from_slice(&blocks[0].contents);
         self.cached_sector_index = Some(sector_idx);
         Ok(())

@@ -13,8 +13,9 @@
 //! 3. starts the PIO link driver ([`gba::pio::GbaLink`]),
 //! 4. keeps trying [`gba::upload`] until a GBA accepts the ROM.
 //!
-//! The on-board LED stays on after a successful transfer. If it blinks three
-//! times and goes dark, the file is missing or isn't a valid multiboot image.
+//! The on-board LED stays on after a successful transfer and repeats a blink
+//! code when something is wrong. The firmware also logs what it is doing over
+//! the Pico's USB port (see the README).
 //!
 //! ## Pin map
 //!

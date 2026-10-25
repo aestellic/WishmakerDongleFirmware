@@ -44,18 +44,17 @@ impl embedded_hal_1::digital::OutputPin for DummyCsPin {
 }
 
 /// Sets up SPI0, the SD card and the FAT filesystem, and evaluates to a
-/// `fatfs::FileSystem`.
+/// `Result<fatfs::FileSystem, fatfs::Error<()>>`.
 ///
 /// It's a macro rather than a function so the long HAL type of the SPI/SD
 /// stack never has to be written out in `main.rs`.
 ///
 /// Takes `pins` (`rp_pico::Pins`), `pac` (`pac::Peripherals`), the clocks
-/// from `init_clocks_and_plls`, and a `Timer`. Uses GP4 (MISO), GP5 (CS),
-/// GP6 (SCK) and GP7 (MOSI).
+/// from `init_clocks_and_plls`, and a `Timer`. Uses GP5 (CS), GP6 (SCK),
+/// GP7 (MOSI) and GP20 (MISO).
 ///
-/// # Panics
-///
-/// If the card can't be read or holds no FAT filesystem.
+/// Fails if the card doesn't answer or holds no FAT filesystem. The reason
+/// is logged.
 #[macro_export]
 macro_rules! init_storage_stack {
     ($pins:expr, $pac:expr, $clocks:expr, $timer:expr) => {{
@@ -88,8 +87,14 @@ macro_rules! init_storage_stack {
         // init), so the SpiDevice gets a CS pin that does nothing.
         let spi_device = ExclusiveDevice::new(spi, DummyCsPin, $timer);
         let sd_card = SdCard::new(spi_device, spi_cs, $timer);
-        let disk = SdCardFatfsBridge::new(sd_card);
 
-        FileSystem::new(disk, FsOptions::new()).unwrap()
+        // The card is only initialised on first use, so ask for its size now
+        // to find out early whether it's there at all.
+        match sd_card.num_bytes() {
+            Ok(bytes) => log::info!("SD card found, {} MB", bytes / (1024 * 1024)),
+            Err(e) => log::error!("SD card not responding: {:?}", e),
+        }
+
+        FileSystem::new(SdCardFatfsBridge::new(sd_card), FsOptions::new())
     }};
 }
