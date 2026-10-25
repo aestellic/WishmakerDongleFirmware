@@ -53,9 +53,9 @@ pub fn blink_error_and_halt<PIN: OutputPin>(led: &mut PIN, delay: &mut Delay) ->
 /// ROM file.
 ///
 /// Evaluates to `(status_led, filename)`. The switch common is wired to
-/// ground and GP14/GP15 have pull-ups, so a low pin means "selected":
+/// ground and GP17/GP21 have pull-ups, so a low pin means "selected":
 ///
-/// | GP14 | GP15 | File       |
+/// | GP17 | GP21 | File       |
 /// |------|------|------------|
 /// | low  | -    | `mb_1.gba` |
 /// | high | low  | `mb_2.gba` |

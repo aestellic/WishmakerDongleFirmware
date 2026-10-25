@@ -3,11 +3,11 @@
 ## Done
 
 - `rp-pico` updated from 0.6 to 0.9. `embedded-hal` 0.2 is still used for GPIO; the 1.0 crates are used by the SD driver and the timer.
-- ROMs are read from a microSD card (SPI0, GP4-GP7) instead of being embedded with `include_bytes!`.
+- ROMs are read from a microSD card (SPI0, GP5, GP6, GP7, GP20) instead of being embedded with `include_bytes!`.
   - `embedded-sdmmc` is used **only** as the SD block driver.
   - `rust-fatfs` handles the filesystem, via the adapter in `src/storage/fatfs_disk.rs` (512-byte blocks, one cached sector).
 - The upload streams from the file in 512-byte chunks, so the ROM never has to fit in RAM.
-- The GBA link runs on a PIO0 state machine (GP10-GP12) instead of the SPI peripheral.
+- The GBA link runs on a PIO0 state machine (GP0-GP2) instead of the SPI peripheral.
 - Protocol and storage code is in a library (`src/lib.rs`) with unit tests that run on the PC (`cargo test-host`):
   - a full upload against a simulated GBA, including padding, size limits, bad headers, a late or missing GBA, and CRC errors,
   - the SD adapter on a RAM disk, including formatting a FAT volume, writing `mb_1.gba` and uploading it after a remount.
@@ -21,4 +21,3 @@
 4. Allow passing picotool directory as environment variable at compile time.
 5. Create more detailed instructions for building and compiling firmware (`rustup target add thumbv6m-none-eabi`, setting up picotool and flip-link, how to build .uf2 file, etc.)
 6. Move unit test instructions to separate markdown file.
-
