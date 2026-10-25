@@ -20,10 +20,10 @@ multiboot mode accepts it.
 | GPIO                  | Function                            |
 |-----------------------|-------------------------------------|
 | GP5, GP6, GP7, GP20   | microSD (SPI0: CS, SCK, MISO, MOSI) |
-| GP10                  | Link port SC                        |
-| GP11                  | Link port SI (Pico -> GBA)          |
-| GP12                  | Link port SO (GBA -> Pico)          |
-| GP14, GP15            | ROM select switch                   |
+| GP0                   | Link port SC                        |
+| GP1                   | Link port SI (Pico -> GBA)          |
+| GP2                   | Link port SO (GBA -> Pico)          |
+| GP17, GP21            | ROM select switch                   |
 
 ## Running
 
