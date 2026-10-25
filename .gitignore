@@ -16,3 +16,7 @@ target/
 
 *.gba
 *.sav
+
+# local Wokwi simulation files
+/wokwi.toml
+/diagram.json
