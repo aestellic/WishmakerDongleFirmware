@@ -70,8 +70,8 @@ macro_rules! init_diagnostics_and_switches {
         let mut status_led = $pins.led.into_push_pull_output();
         let _ = status_led.set_low();
 
-        let sw_pos1 = $pins.gpio14.into_pull_up_input();
-        let sw_pos2 = $pins.gpio15.into_pull_up_input();
+        let sw_pos1 = $pins.gpio17.into_pull_up_input();
+        let sw_pos2 = $pins.gpio21.into_pull_up_input();
 
         let target_filename = if sw_pos1.is_low().unwrap_or(false) {
             "mb_1.gba"

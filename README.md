@@ -17,13 +17,13 @@ multiboot mode accepts it.
 - LED on: upload finished.
 - Three blinks, then off: the file is missing or isn't a valid multiboot ROM.
 
-| GPIO       | Function                       |
-|------------|--------------------------------|
-| GP4..GP7   | microSD (SPI0: MISO, CS, SCK, MOSI) |
-| GP10       | Link port SC                   |
-| GP11       | Link port SI (Pico -> GBA)     |
-| GP12       | Link port SO (GBA -> Pico)     |
-| GP14, GP15 | ROM select switch              |
+| GPIO                  | Function                            |
+|-----------------------|-------------------------------------|
+| GP5, GP6, GP7, GP20   | microSD (SPI0: CS, SCK, MISO, MOSI) |
+| GP10                  | Link port SC                        |
+| GP11                  | Link port SI (Pico -> GBA)          |
+| GP12                  | Link port SO (GBA -> Pico)          |
+| GP14, GP15            | ROM select switch                   |
 
 ## Running
 

@@ -15,7 +15,10 @@
 
 ## To do
 
-1. Check the SD socket and link port GPIOs against the current PCB revision.
-2. Test on hardware with a FAT-formatted card and a GBA. The PIO driver (`src/gba/pio.rs`) can't be unit tested; watch the link timing (`INTER_TRANSFER_GAP_US`) in particular.
-3. Raise the SD SPI clock once the card has been initialised (it currently stays at 400 kHz).
-4. USB Mass Storage, with an explicit handoff so the PC and the firmware never use the FAT filesystem at the same time. `usb-device` and `usbd_scsi` are already in `Cargo.toml` for this.
+1. Test on hardware with a FAT-formatted card and a GBA. The PIO driver (`src/gba/pio.rs`) can't be unit tested; watch the link timing (`INTER_TRANSFER_GAP_US`) in particular.
+2. Raise the SD SPI clock once the card has been initialised (it currently stays at 400 kHz).
+3. USB Mass Storage, with an explicit handoff so the PC and the firmware never use the FAT filesystem at the same time. `usb-device` and `usbd_scsi` are already in `Cargo.toml` for this.
+4. Allow passing picotool directory as environment variable at compile time.
+5. Create more detailed instructions for building and compiling firmware (`rustup target add thumbv6m-none-eabi`, setting up picotool and flip-link, how to build .uf2 file, etc.)
+6. Move unit test instructions to separate markdown file.
+

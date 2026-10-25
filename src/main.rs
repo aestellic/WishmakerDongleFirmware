@@ -72,9 +72,9 @@ fn main() -> ! {
     let mut link = GbaLink::new(
         &mut pio0,
         sm0,
-        pins.gpio10.into_function::<FunctionPio0>().into_dyn_pin(),
-        pins.gpio11.into_function::<FunctionPio0>().into_dyn_pin(),
-        pins.gpio12.into_function::<FunctionPio0>().into_dyn_pin(),
+        pins.gpio0.into_function::<FunctionPio0>().into_dyn_pin(),
+        pins.gpio1.into_function::<FunctionPio0>().into_dyn_pin(),
+        pins.gpio2.into_function::<FunctionPio0>().into_dyn_pin(),
         timer,
     );
 

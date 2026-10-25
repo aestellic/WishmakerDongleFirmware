@@ -68,9 +68,9 @@ macro_rules! init_storage_stack {
         use rp_pico::hal::spi::Spi;
         use $crate::storage::{fatfs_disk::SdCardFatfsBridge, DummyCsPin};
 
-        let spi_miso = $pins.gpio4.into_function::<FunctionSpi>();
         let mut spi_cs = $pins.gpio5.into_push_pull_output();
         let spi_sclk = $pins.gpio6.into_function::<FunctionSpi>();
+        let spi_miso = $pins.gpio20.into_function::<FunctionSpi>();
         let spi_mosi = $pins.gpio7.into_function::<FunctionSpi>();
         let _ = spi_cs.set_high();
 

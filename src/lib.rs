@@ -20,14 +20,15 @@
 //!
 //! | GPIO       | Function                          |
 //! |------------|-----------------------------------|
-//! | GP4        | SD card MISO (SPI0 RX)            |
-//! | GP5        | SD card CS                        |
+//! | GP0        | Link port SC (clock, Pico drives) |
+//! | GP1        | Link port SI (Pico -> GBA)        |
+//! | GP2        | Link port SO (GBA -> Pico)        |
+//! | GP3        | Link port SD (unused)             |
 //! | GP6        | SD card SCK                       |
+//! | GP20       | SD card MISO (SPI0 RX)            |
 //! | GP7        | SD card MOSI (SPI0 TX)            |
-//! | GP10       | Link port SC (clock, Pico drives) |
-//! | GP11       | Link port SI (Pico -> GBA)        |
-//! | GP12       | Link port SO (GBA -> Pico)        |
-//! | GP14, GP15 | ROM select switch (active low)    |
+//! | GP5        | SD card CS                        |
+//! | GP17, GP21 | ROM select switch (active low)    |
 //! | GP25       | Status LED                        |
 //!
 //! ## References
