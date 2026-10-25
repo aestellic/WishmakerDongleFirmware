@@ -113,11 +113,11 @@ pub fn init(
     .unwrap();
 
     let serial = SerialPort::new(bus);
-    // 16c0:27dd is the shared VID/PID for CDC serial devices from Van Ooijen
-    // Technische Informatica (V-USB). That is the name `lsusb` prints, since
-    // it looks the ID up in its own database. Our strings below show up in
-    // `lsusb -v`, `dmesg` and /dev/serial/by-id/.
-    let device = UsbDeviceBuilder::new(bus, UsbVidPid(0x16c0, 0x27dd))
+    // 2e8a:0009 is Raspberry Pi's ID for the Pico SDK's USB serial port, so
+    // the host treats us like any other Pico serial device. `lsusb` prints the
+    // name it has for that ID; our strings below show up in `lsusb -v`,
+    // `dmesg` and /dev/serial/by-id/.
+    let device = UsbDeviceBuilder::new(bus, UsbVidPid(0x2E8A, 0x0009))
         .strings(&[StringDescriptors::default()
             .manufacturer("mb_adv")
             .product("RPi_Pico_USB")
