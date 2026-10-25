@@ -55,7 +55,7 @@ The firmware also works as a USB serial port, so you don't need the SWD pins to 
 2. Open the new serial port in any terminal: PuTTY or the Arduino serial monitor on Windows (it shows up as a COM port), `screen /dev/ttyACM0` on Linux, `screen /dev/tty.usbmodem*` on macOS. The baud rate doesn't matter.
 3. Power the GBA on with no cartridge in.
 
-The log is kept from boot, so it's fine to open the terminal a bit late. A healthy run looks roughly like this:
+The log is kept from boot, so it's fine to open the terminal a bit late. Example output (the numbers will differ):
 
 ```text
       12 INFO  mb_adv firmware 0.1.0

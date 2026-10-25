@@ -113,11 +113,14 @@ pub fn init(
     .unwrap();
 
     let serial = SerialPort::new(bus);
-    // 16c0:27dd is the shared VID/PID for CDC serial devices from pid.codes.
+    // 16c0:27dd is the shared VID/PID for CDC serial devices from Van Ooijen
+    // Technische Informatica (V-USB). That is the name `lsusb` prints, since
+    // it looks the ID up in its own database. Our strings below show up in
+    // `lsusb -v`, `dmesg` and /dev/serial/by-id/.
     let device = UsbDeviceBuilder::new(bus, UsbVidPid(0x16c0, 0x27dd))
         .strings(&[StringDescriptors::default()
             .manufacturer("mb_adv")
-            .product("mb_adv firmware")
+            .product("RPi_Pico_USB")
             .serial_number("0001")])
         .unwrap()
         .device_class(usbd_serial::USB_CLASS_CDC)
