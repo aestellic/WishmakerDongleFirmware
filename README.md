@@ -19,7 +19,7 @@ multiboot mode accepts it.
 
 | GPIO                  | Function                            |
 |-----------------------|-------------------------------------|
-| GP5, GP6, GP7, GP20   | microSD (SPI0: CS, SCK, MISO, MOSI) |
+| GP5, GP6, GP20, GP7   | microSD (CS, SCK, DI, DO) on PIO1   |
 | GP0                   | Link port SC                        |
 | GP1                   | Link port SI (Pico -> GBA)          |
 | GP2                   | Link port SO (GBA -> Pico)          |
@@ -35,9 +35,13 @@ multiboot mode accepts it.
 
 ## Debugging
 
+### Error screens
+
+If the SD card can't be read, or the selected `mb_N.gba` isn't on it, the firmware sends a built-in error screen to the GBA instead. The sources are in `default_mb/`; rebuild them there and the next firmware build picks up the new `.gba` files.
+
 ### Blink codes
 
-If the LED keeps repeating a number of blinks, the firmware stopped because of an error it can't retry:
+If the LED keeps repeating a number of blinks, the firmware stopped because of an error it can't retry. For the first two, it only starts blinking once the GBA has the error screen:
 
 | Blinks | Problem |
 |--------|---------|

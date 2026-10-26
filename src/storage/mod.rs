@@ -7,7 +7,7 @@
 //!         |
 //! embedded_sdmmc::SdCard       SD protocol over SPI (block driver only)
 //!         |
-//! rp2040 SPI0                  GP4..GP7
+//! PioSpi                       SPI on PIO1: GP5 CS, GP6 SCK, GP20 MOSI, GP7 MISO
 //! ```
 //!
 //! `embedded-sdmmc` has its own FAT implementation, but we don't use it. We
@@ -21,6 +21,9 @@
 //!   <https://www.sdcard.org/downloads/pls/>
 
 pub mod fatfs_disk;
+// Pico only, for the same reason as `gba::pio`.
+#[cfg(target_os = "none")]
+pub mod pio_spi;
 
 /// An [`OutputPin`](embedded_hal_1::digital::OutputPin) that does nothing.
 ///
@@ -43,44 +46,41 @@ impl embedded_hal_1::digital::OutputPin for DummyCsPin {
     }
 }
 
-/// Sets up SPI0, the SD card and the FAT filesystem, and evaluates to a
-/// `Result<fatfs::FileSystem, fatfs::Error<()>>`.
+/// Sets up the SD card's SPI on PIO1, the card and the FAT filesystem, and
+/// evaluates to a `Result<fatfs::FileSystem, fatfs::Error<()>>`.
 ///
 /// It's a macro rather than a function so the long HAL type of the SPI/SD
 /// stack never has to be written out in `main.rs`.
 ///
-/// Takes `pins` (`rp_pico::Pins`), `pac` (`pac::Peripherals`), the clocks
-/// from `init_clocks_and_plls`, and a `Timer`. Uses GP5 (CS), GP6 (SCK),
-/// GP7 (MOSI) and GP20 (MISO).
+/// Takes `pins` (`rp_pico::Pins`), `pac` (`pac::Peripherals`) and a `Timer`.
+/// Uses GP5 (CS), GP6 (SCK), GP20 (MOSI, to the card's DI) and GP7 (MISO,
+/// from the card's DO).
 ///
 /// Fails if the card doesn't answer or holds no FAT filesystem. The reason
 /// is logged.
 #[macro_export]
 macro_rules! init_storage_stack {
-    ($pins:expr, $pac:expr, $clocks:expr, $timer:expr) => {{
+    ($pins:expr, $pac:expr, $timer:expr) => {{
         use embedded_hal::digital::v2::OutputPin;
         use embedded_hal_bus::spi::ExclusiveDevice;
         use embedded_sdmmc::SdCard;
         use fatfs::{FileSystem, FsOptions};
-        use fugit::RateExtU32;
-        use rp_pico::hal::gpio::FunctionSpi;
-        use rp_pico::hal::spi::Spi;
-        use $crate::storage::{fatfs_disk::SdCardFatfsBridge, DummyCsPin};
+        use rp_pico::hal::{gpio::FunctionPio1, pio::PIOExt};
+        use $crate::storage::{fatfs_disk::SdCardFatfsBridge, pio_spi::PioSpi, DummyCsPin};
 
         let mut spi_cs = $pins.gpio5.into_push_pull_output();
-        let spi_sclk = $pins.gpio6.into_function::<FunctionSpi>();
-        let spi_miso = $pins.gpio20.into_function::<FunctionSpi>();
-        let spi_mosi = $pins.gpio7.into_function::<FunctionSpi>();
         let _ = spi_cs.set_high();
 
-        // Cards must be initialised at 100-400 kHz. We currently stay at that
-        // speed afterwards too, which is slow but fine for ROMs up to 256 KB.
-        let spi = Spi::<_, _, _, 8>::new($pac.SPI0, (spi_mosi, spi_miso, spi_sclk));
-        let spi = spi.init(
-            &mut $pac.RESETS,
-            $clocks.peripheral_clock.freq(),
-            400_000u32.Hz(),
-            &embedded_hal::spi::MODE_0,
+        // Runs at 400 kHz, the speed cards must be initialised at. We stay at
+        // that speed afterwards too, which is slow but fine for ROMs up to
+        // 256 KB.
+        let (mut pio1, sm0, _, _, _) = $pac.PIO1.split(&mut $pac.RESETS);
+        let spi = PioSpi::new(
+            &mut pio1,
+            sm0,
+            $pins.gpio6.into_function::<FunctionPio1>().into_dyn_pin(),
+            $pins.gpio20.into_function::<FunctionPio1>().into_dyn_pin(),
+            $pins.gpio7.into_function::<FunctionPio1>().into_dyn_pin(),
         );
 
         // SdCard drives CS itself (it needs to clock with CS high during

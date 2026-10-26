@@ -12,7 +12,6 @@ bench = false
 cortex-m = "0.7"
 cortex-m-rt = "0.7"
 embedded-hal = { version = "0.2.7", features = ["unproven"] }
-fugit = "0.3"
 critical-section = "1.2"
 log = "0.4"
 embedded-hal-1 = { package = "embedded-hal", version = "1.0.0" }

@@ -20,12 +20,12 @@ use core::cell::RefCell;
 use core::fmt::{self, Write};
 
 use critical_section::Mutex;
-use log::{LevelFilter, Log, Metadata, Record};
+use log::{Level, LevelFilter, Log, Metadata, Record};
 use rp_pico::hal::{clocks::UsbClock, pac, pac::interrupt, usb::UsbBus};
 use usb_device::{class_prelude::UsbBusAllocator, prelude::*};
 use usbd_serial::SerialPort;
 
-const QUEUE_LEN: usize = 4096;
+const QUEUE_LEN: usize = 16 * 1024;
 
 // =============================================================================
 // QUEUE
@@ -165,11 +165,16 @@ fn millis() -> u32 {
 }
 
 impl Log for UsbLogger {
-    fn enabled(&self, _: &Metadata) -> bool {
-        true
+    fn enabled(&self, metadata: &Metadata) -> bool {
+        // The SD driver logs every retry at debug level, which buries
+        // everything else. Only keep its warnings and errors.
+        !(metadata.target().starts_with("embedded_sdmmc") && metadata.level() > Level::Warn)
     }
 
     fn log(&self, record: &Record) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
         critical_section::with(|cs| {
             let mut queue = QUEUE.borrow_ref_mut(cs);
             let _ = write!(

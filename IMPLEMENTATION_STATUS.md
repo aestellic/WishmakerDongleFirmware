@@ -3,7 +3,8 @@
 ## Done
 
 - `rp-pico` updated from 0.6 to 0.9. `embedded-hal` 0.2 is still used for GPIO; the 1.0 crates are used by the SD driver and the timer.
-- ROMs are read from a microSD card (SPI0, GP5, GP6, GP7, GP20) instead of being embedded with `include_bytes!`.
+- ROMs are read from a microSD card (GP5 CS, GP6 SCK, GP20 DI, GP7 DO) instead of being embedded with `include_bytes!`.
+  - The card's SPI runs on PIO1 (`src/storage/pio_spi.rs`), because the PCB has DI and DO on pins the hardware SPI0 can't use that way round.
   - `embedded-sdmmc` is used **only** as the SD block driver.
   - `rust-fatfs` handles the filesystem, via the adapter in `src/storage/fatfs_disk.rs` (512-byte blocks, one cached sector).
 - The upload streams from the file in 512-byte chunks, so the ROM never has to fit in RAM.
@@ -12,6 +13,7 @@
   - a full upload against a simulated GBA, including padding, size limits, bad headers, a late or missing GBA, and CRC errors,
   - the SD adapter on a RAM disk, including formatting a FAT volume, writing `mb_1.gba` and uploading it after a remount.
 - Logs over the Pico's USB port as a serial device, and the LED repeats a blink code on fatal errors (see the README).
+- Sends a built-in error screen (`default_mb/`) when the SD card can't be read or the selected ROM is missing.
 - Builds and links for `thumbv6m-none-eabi` with no compiler, clippy or rustdoc warnings.
 
 ## To do

@@ -13,7 +13,12 @@ mod utils;
 use cortex_m::delay::Delay;
 use embedded_hal::digital::v2::OutputPin;
 use log::{debug, error, info, warn};
-use mb_adv_firmware::gba::{self, pio::GbaLink, UploadError};
+use mb_adv_firmware::gba::{
+    self,
+    fallback::{self, RomSlice},
+    pio::GbaLink,
+    Link, UploadError,
+};
 use rp_pico::entry;
 use rp_pico::hal::{
     clocks::init_clocks_and_plls, gpio::FunctionPio0, pac, pio::PIOExt, sio::Sio, timer::Timer,
@@ -74,20 +79,9 @@ fn main() -> ! {
     info!("switch selects {}", target_filename);
 
     // =========================================================================
-    // STORAGE STACK (SPI & FATFS)
-    // =========================================================================
-    let fs = match mb_adv_firmware::init_storage_stack!(pins, pac, clocks, timer) {
-        Ok(fs) => fs,
-        Err(e) => {
-            error!("can't mount the SD card: {:?}", e);
-            blink_error_and_halt(&mut status_led, &mut delay, blink::SD_CARD);
-        }
-    };
-    let root_dir = fs.root_dir();
-
-    // =========================================================================
     // GBA MULTIBOOT LINK (PIO)
     // =========================================================================
+    // Before the SD card, so an error screen can still be sent if it fails.
     let (mut pio0, sm0, _, _, _) = pac.PIO0.split(&mut pac.RESETS);
     let mut link = GbaLink::new(
         &mut pio0,
@@ -99,6 +93,19 @@ fn main() -> ! {
     );
 
     // =========================================================================
+    // STORAGE STACK (SPI & FATFS)
+    // =========================================================================
+    let fs = match mb_adv_firmware::init_storage_stack!(pins, pac, timer) {
+        Ok(fs) => fs,
+        Err(e) => {
+            error!("can't mount the SD card: {:?}", e);
+            send_fallback(&mut link, fallback::NO_SD);
+            blink_error_and_halt(&mut status_led, &mut delay, blink::SD_CARD);
+        }
+    };
+    let root_dir = fs.root_dir();
+
+    // =========================================================================
     // MAIN EXECUTION LOOP
     // =========================================================================
     loop {
@@ -107,6 +114,9 @@ fn main() -> ! {
             Ok(rom) => rom,
             Err(e) => {
                 error!("can't open {}: {:?}", target_filename, e);
+                if let Some(screen) = fallback::missing_rom(target_filename) {
+                    send_fallback(&mut link, screen);
+                }
                 blink_error_and_halt(&mut status_led, &mut delay, blink::NO_ROM);
             }
         };
@@ -134,6 +144,18 @@ fn main() -> ! {
                 error!("{} isn't a usable multiboot ROM ({:?})", target_filename, e);
                 blink_error_and_halt(&mut status_led, &mut delay, blink::BAD_ROM);
             }
+        }
+    }
+}
+
+/// Sends one of the built-in error screens, retrying until a GBA takes it.
+fn send_fallback<L: Link>(link: &mut L, rom: &'static [u8]) {
+    info!("sending the error screen to the GBA");
+    loop {
+        match gba::upload(link, &mut RomSlice::new(rom)) {
+            Ok(()) => return,
+            Err(UploadError::NoGba) => debug!("no GBA yet, still trying"),
+            Err(e) => warn!("error screen upload failed ({:?}), starting over", e),
         }
     }
 }

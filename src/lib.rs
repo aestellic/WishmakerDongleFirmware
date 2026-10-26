@@ -25,10 +25,10 @@
 //! | GP1        | Link port SI (Pico -> GBA)        |
 //! | GP2        | Link port SO (GBA -> Pico)        |
 //! | GP3        | Link port SD (unused)             |
-//! | GP6        | SD card SCK                       |
-//! | GP20       | SD card MISO (SPI0 RX)            |
-//! | GP7        | SD card MOSI (SPI0 TX)            |
 //! | GP5        | SD card CS                        |
+//! | GP6        | SD card SCK (PIO1)                |
+//! | GP20       | SD card MOSI, to the card's DI    |
+//! | GP7        | SD card MISO, from the card's DO  |
 //! | GP17, GP21 | ROM select switch (active low)    |
 //! | GP25       | Status LED                        |
 //!
