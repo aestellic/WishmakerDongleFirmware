@@ -5,6 +5,8 @@
 //! done bit by bit, like the original Portable-Pico-Multibooter), so it does
 //! not just mirror `multiboot.rs`. Anything sent out of order makes it panic.
 
+use std::collections::VecDeque;
+
 use fatfs::{IoBase, Read, Seek, SeekFrom};
 
 use super::Link;
@@ -87,6 +89,10 @@ pub struct MockGba {
     pub busy_polls: u32,
     /// Answer with a wrong CRC at the end.
     pub corrupt_crc: bool,
+    /// Scripted answers to polls after the upload, one per poll: `true` means
+    /// "slave 1 here". Once it runs out, the GBA stays quiet like a running
+    /// program would.
+    pub after_upload: VecDeque<bool>,
     pub client_data: u8,
     pub random: u8,
 
@@ -95,6 +101,8 @@ pub struct MockGba {
     pub program: Vec<u8>,
     pub palette: Option<u8>,
     pub transfers: u32,
+    /// Total time spent in `delay_ms`.
+    pub elapsed_ms: u64,
 
     handshake: u8,
     program_len: usize,
@@ -109,12 +117,14 @@ impl MockGba {
             boot_delay: 0,
             busy_polls: 0,
             corrupt_crc: false,
+            after_upload: VecDeque::new(),
             client_data: 0x5A,
             random: 0xC3,
             header: Vec::new(),
             program: Vec::new(),
             palette: None,
             transfers: 0,
+            elapsed_ms: 0,
             handshake: 0,
             program_len: 0,
             key: 0,
@@ -239,11 +249,21 @@ impl Link for MockGba {
                     crc
                 }
             }
-            Phase::Done => panic!("transfer {tx:#x} after the upload finished"),
+            Phase::Done => {
+                // Only polls are expected now.
+                self.expect(tx, 0x6202);
+                if self.after_upload.pop_front().unwrap_or(false) {
+                    0x7202
+                } else {
+                    0
+                }
+            }
         };
 
         (reply as u32) << 16
     }
 
-    fn delay_ms(&mut self, _ms: u32) {}
+    fn delay_ms(&mut self, ms: u32) {
+        self.elapsed_ms += ms as u64;
+    }
 }

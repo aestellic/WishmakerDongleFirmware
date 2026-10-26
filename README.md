@@ -9,13 +9,14 @@ This project is provided as-is, without any warranty.
 
 ## How it works
 
-At power-on the Pico reads the 3-position switch, opens the matching ROM
-(`mb_1.gba`, `mb_2.gba` or `mb_3.gba`) from the root of a FAT-formatted
-microSD card, and keeps sending it over the link cable until a GBA in
-multiboot mode accepts it.
+The Pico waits for a GBA in multiboot mode on the link cable. When one shows
+up, it reads the 3-position switch, opens the matching ROM (`mb_1.gba`,
+`mb_2.gba` or `mb_3.gba`) from the root of a FAT-formatted microSD card, and
+sends it. Then it waits for the next GBA. Nothing needs resetting in between,
+and the switch and card can be changed while the Pico stays on.
 
-- LED on: upload finished.
-- Repeating blinks: something went wrong, see [Debugging](#debugging).
+- LED on: the last upload finished.
+- Blinks: something went wrong, see [Debugging](#debugging).
 
 | GPIO                  | Function                            |
 |-----------------------|-------------------------------------|
@@ -41,15 +42,17 @@ If the SD card can't be read, or the selected `mb_N.gba` isn't on it, the firmwa
 
 ### Blink codes
 
-If the LED keeps repeating a number of blinks, the firmware stopped because of an error it can't retry. For the first two, it only starts blinking once the GBA has the error screen:
+After a failed attempt the LED blinks a code, then the firmware goes back to waiting. For the first two, the GBA gets the error screen first:
 
 | Blinks | Problem |
 |--------|---------|
 | 2 | SD card not answering, or no FAT filesystem on it |
 | 3 | The selected `mb_N.gba` isn't on the card |
-| 4 | The file isn't a usable multiboot ROM (bad header, too small, or over 256 KB) |
+| 4 | The file isn't a usable multiboot ROM (bad header, too small, or over 256 KB). There's no screen for this, so the code repeats for as long as the GBA is waiting. |
 
-No blinking and no light means it's still waiting for the GBA, or an upload keeps failing. Check the USB log for that.
+No light at all means it's waiting for a GBA. Check the USB log if a GBA is plugged in and nothing happens.
+
+A missing card takes about 1.5 s to report. Each GBA gets a fresh look at the card, so if the first try fails (for example while power is still settling), switching the GBA off and on tries again.
 
 ### USB log
 

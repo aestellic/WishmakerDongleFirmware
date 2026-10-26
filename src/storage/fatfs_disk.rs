@@ -10,7 +10,7 @@
 //! - `embedded_sdmmc::BlockDevice`:
 //!   <https://docs.rs/embedded-sdmmc/0.7.0/embedded_sdmmc/trait.BlockDevice.html>
 
-use embedded_sdmmc::{Block, BlockDevice, BlockIdx};
+use embedded_sdmmc::{Block, BlockCount, BlockDevice, BlockIdx};
 use fatfs::{IoBase, Read, Seek, SeekFrom, Write};
 
 /// SD cards always use 512-byte blocks in SPI mode.
@@ -162,11 +162,38 @@ impl<D: BlockDevice> Seek for SdCardFatfsBridge<D> {
     }
 }
 
+// =============================================================================
+// BORROWED CARD
+// =============================================================================
+
+/// A [`BlockDevice`] that borrows the card instead of owning it.
+///
+/// `fatfs::FileSystem` takes its storage by value. Wrapping the card in this
+/// lets the filesystem be mounted again for every GBA while the card driver
+/// itself stays put.
+pub struct CardRef<'a, D>(pub &'a D);
+
+impl<D: BlockDevice> BlockDevice for CardRef<'_, D> {
+    type Error = D::Error;
+
+    fn read(&self, blocks: &mut [Block], start: BlockIdx, reason: &str) -> Result<(), D::Error> {
+        self.0.read(blocks, start, reason)
+    }
+
+    fn write(&self, blocks: &[Block], start: BlockIdx) -> Result<(), D::Error> {
+        self.0.write(blocks, start)
+    }
+
+    fn num_blocks(&self) -> Result<BlockCount, D::Error> {
+        self.0.num_blocks()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::gba::mock::{test_rom, MockGba};
-    use embedded_sdmmc::BlockCount;
+    use crate::storage::{mount, MountError};
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
@@ -176,6 +203,8 @@ mod tests {
     struct RamDisk {
         blocks: Rc<RefCell<Vec<Block>>>,
         writes: Rc<Cell<usize>>,
+        /// False acts like the card has been pulled out.
+        inserted: Rc<Cell<bool>>,
     }
 
     impl RamDisk {
@@ -183,6 +212,15 @@ mod tests {
             Self {
                 blocks: Rc::new(RefCell::new(vec![Block::new(); num_blocks])),
                 writes: Rc::new(Cell::new(0)),
+                inserted: Rc::new(Cell::new(true)),
+            }
+        }
+
+        fn check_inserted(&self) -> Result<(), ()> {
+            if self.inserted.get() {
+                Ok(())
+            } else {
+                Err(())
             }
         }
 
@@ -198,6 +236,7 @@ mod tests {
         type Error = ();
 
         fn read(&self, blocks: &mut [Block], start: BlockIdx, _reason: &str) -> Result<(), ()> {
+            self.check_inserted()?;
             let disk = self.blocks.borrow();
             for (i, block) in blocks.iter_mut().enumerate() {
                 *block = disk.get(start.0 as usize + i).ok_or(())?.clone();
@@ -206,6 +245,7 @@ mod tests {
         }
 
         fn write(&self, blocks: &[Block], start: BlockIdx) -> Result<(), ()> {
+            self.check_inserted()?;
             let mut disk = self.blocks.borrow_mut();
             for (i, block) in blocks.iter().enumerate() {
                 *disk.get_mut(start.0 as usize + i).ok_or(())? = block.clone();
@@ -215,8 +255,33 @@ mod tests {
         }
 
         fn num_blocks(&self) -> Result<BlockCount, ()> {
+            self.check_inserted()?;
             Ok(BlockCount(self.blocks.borrow().len() as u32))
         }
+    }
+
+    /// A 2 MB FAT card with `files` written to its root.
+    fn card_with(files: &[(&str, &[u8])]) -> RamDisk {
+        use fatfs::{FileSystem, FormatVolumeOptions, FsOptions};
+
+        const SECTORS: u32 = 4096;
+        let disk = RamDisk::new(SECTORS as usize);
+        let mut bridge = SdCardFatfsBridge::new(disk.clone());
+        fatfs::format_volume(
+            &mut bridge,
+            FormatVolumeOptions::new().total_sectors(SECTORS),
+        )
+        .unwrap();
+        bridge.flush().unwrap();
+
+        let fs = FileSystem::new(SdCardFatfsBridge::new(disk.clone()), FsOptions::new()).unwrap();
+        for (name, data) in files {
+            let mut file = fs.root_dir().create_file(name).unwrap();
+            file.write_all(data).unwrap();
+            file.flush().unwrap();
+        }
+        fs.unmount().unwrap();
+        disk
     }
 
     fn pattern(len: usize) -> Vec<u8> {
@@ -308,5 +373,46 @@ mod tests {
         assert_eq!(crate::gba::upload(&mut gba, &mut file), Ok(()));
         assert_eq!(gba.header, rom[..0xC0]);
         assert_eq!(gba.program[..rom.len() - 0xC0], rom[0xC0..]);
+    }
+
+    #[test]
+    fn mount_again_for_every_gba() {
+        let rom = test_rom(0x1234);
+        let card = card_with(&[("mb_1.gba", &rom)]);
+
+        // The firmware mounts once per GBA, all from the same card driver.
+        for _ in 0..3 {
+            let fs = mount(&card).unwrap();
+            let mut file = fs.root_dir().open_file("mb_1.gba").unwrap();
+            let mut gba = MockGba::new();
+            assert_eq!(crate::gba::upload(&mut gba, &mut file), Ok(()));
+            assert_eq!(gba.program[..rom.len() - 0xC0], rom[0xC0..]);
+        }
+    }
+
+    #[test]
+    fn mount_picks_up_a_card_put_in_later() {
+        let card = card_with(&[("mb_2.gba", &test_rom(0x400))]);
+        card.inserted.set(false);
+        assert!(matches!(mount(&card), Err(MountError::NoCard)));
+
+        card.inserted.set(true);
+        let fs = mount(&card).unwrap();
+        assert!(fs.root_dir().open_file("mb_2.gba").is_ok());
+    }
+
+    #[test]
+    fn mount_fails_on_a_blank_card() {
+        assert!(matches!(
+            mount(&RamDisk::new(4096)),
+            Err(MountError::NotFat)
+        ));
+    }
+
+    #[test]
+    fn missing_file_is_reported_not_mounted_wrong() {
+        let card = card_with(&[("mb_1.gba", &test_rom(0x400))]);
+        let fs = mount(&card).unwrap();
+        assert!(fs.root_dir().open_file("mb_3.gba").is_err());
     }
 }

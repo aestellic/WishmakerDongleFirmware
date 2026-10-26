@@ -6,16 +6,21 @@
 //!
 //! This library holds the parts that don't depend on the board wiring, so
 //! they can be unit tested on a PC. The firmware itself is `src/main.rs`.
-//! On boot it:
+//! It sets up the link ([`gba::pio::GbaLink`]) and the SD card
+//! ([`init_sd_card!`]), then for every GBA that's plugged in:
 //!
-//! 1. reads the 3-position switch to pick `mb_1.gba`, `mb_2.gba` or `mb_3.gba`,
-//! 2. mounts the FAT filesystem on the SD card ([`init_storage_stack!`]),
-//! 3. starts the PIO link driver ([`gba::pio::GbaLink`]),
-//! 4. keeps trying [`gba::upload`] until a GBA accepts the ROM.
+//! 1. waits until the GBA is waiting for a multiboot ([`gba::wait_for_gba`]),
+//! 2. reads the 3-position switch to pick `mb_1.gba`, `mb_2.gba` or `mb_3.gba`
+//!    ([`switch::selected_rom`]),
+//! 3. mounts the SD card from scratch ([`storage::mount`]), so a card put in
+//!    after power-on is picked up too,
+//! 4. sends the ROM with [`gba::upload`], or an error screen from
+//!    [`gba::fallback`] if the card or file is missing,
+//! 5. waits for that GBA to go away ([`gba::wait_for_gba_to_leave`]).
 //!
-//! The on-board LED stays on after a successful transfer and repeats a blink
-//! code when something is wrong. The firmware also logs what it is doing over
-//! the Pico's USB port (see the README).
+//! The on-board LED stays on after a successful transfer and blinks a code
+//! when something is wrong. The firmware also logs what it is doing over the
+//! Pico's USB port (see the README).
 //!
 //! ## Pin map
 //!
@@ -44,3 +49,4 @@
 
 pub mod gba;
 pub mod storage;
+pub mod switch;

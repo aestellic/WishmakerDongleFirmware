@@ -11,8 +11,11 @@
 - The GBA link runs on a PIO0 state machine (GP0-GP2) instead of the SPI peripheral.
 - Protocol and storage code is in a library (`src/lib.rs`) with unit tests that run on the PC (`cargo test-host`):
   - a full upload against a simulated GBA, including padding, size limits, bad headers, a late or missing GBA, and CRC errors,
-  - the SD adapter on a RAM disk, including formatting a FAT volume, writing `mb_1.gba` and uploading it after a remount.
-- Logs over the Pico's USB port as a serial device, and the LED repeats a blink code on fatal errors (see the README).
+  - the SD adapter on a RAM disk, including formatting a FAT volume, writing `mb_1.gba` and uploading it after a remount,
+  - waiting for a GBA to arrive and leave, serving several GBAs in a row, and a card put in after power-on.
+- Serves one GBA after another without a reset. The switch and the SD card are read when each GBA shows up, not at boot.
+- A missing SD card is reported in about 1.5 s (5 wake-up tries instead of the library's 50, and only one wake-up per GBA).
+- Logs over the Pico's USB port as a serial device, and the LED blinks a code after a failed attempt (see the README).
 - Sends a built-in error screen (`default_mb/`) when the SD card can't be read or the selected ROM is missing.
 - Builds and links for `thumbv6m-none-eabi` with no compiler, clippy or rustdoc warnings.
 

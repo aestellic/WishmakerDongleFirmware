@@ -13,11 +13,14 @@ mod utils;
 use cortex_m::delay::Delay;
 use embedded_hal::digital::v2::OutputPin;
 use log::{debug, error, info, warn};
-use mb_adv_firmware::gba::{
-    self,
-    fallback::{self, RomSlice},
-    pio::GbaLink,
-    Link, UploadError,
+use mb_adv_firmware::{
+    gba::{
+        self,
+        fallback::{self, RomSlice},
+        pio::GbaLink,
+        Link, UploadError,
+    },
+    storage,
 };
 use rp_pico::entry;
 use rp_pico::hal::{
@@ -25,7 +28,7 @@ use rp_pico::hal::{
     watchdog::Watchdog, Clock,
 };
 
-use utils::{blink, blink_error_and_halt};
+use utils::{blink, blink_code};
 
 /// Called by `cortex-m-rt` after reset.
 #[entry]
@@ -75,13 +78,11 @@ fn main() -> ! {
     // =========================================================================
     // DIAGNOSTICS & SWITCH HARDWARE
     // =========================================================================
-    let (mut status_led, target_filename) = crate::init_diagnostics_and_switches!(pins);
-    info!("switch selects {}", target_filename);
+    let (mut status_led, read_switch) = crate::init_diagnostics_and_switches!(pins);
 
     // =========================================================================
     // GBA MULTIBOOT LINK (PIO)
     // =========================================================================
-    // Before the SD card, so an error screen can still be sent if it fails.
     let (mut pio0, sm0, _, _, _) = pac.PIO0.split(&mut pac.RESETS);
     let mut link = GbaLink::new(
         &mut pio0,
@@ -93,31 +94,44 @@ fn main() -> ! {
     );
 
     // =========================================================================
-    // STORAGE STACK (SPI & FATFS)
+    // STORAGE STACK (SPI & SD CARD)
     // =========================================================================
-    let fs = match mb_adv_firmware::init_storage_stack!(pins, pac, timer) {
-        Ok(fs) => fs,
-        Err(e) => {
-            error!("can't mount the SD card: {:?}", e);
-            send_fallback(&mut link, fallback::NO_SD);
-            blink_error_and_halt(&mut status_led, &mut delay, blink::SD_CARD);
-        }
-    };
-    let root_dir = fs.root_dir();
+    // Nothing is sent to the card yet; it's woken up and mounted per GBA.
+    let sd_card = mb_adv_firmware::init_sd_card!(pins, pac, timer);
 
     // =========================================================================
     // MAIN EXECUTION LOOP
     // =========================================================================
     loop {
-        // Reopen the file on every attempt so each upload starts from offset 0.
-        let mut rom = match root_dir.open_file(target_filename) {
+        info!("waiting for a GBA");
+        gba::wait_for_gba(&mut link);
+        let _ = status_led.set_low();
+
+        // Read the switch and the card now rather than at boot, so both can
+        // change while the Pico is powered from the PC.
+        let target_filename = read_switch();
+        info!("GBA found, switch selects {}", target_filename);
+
+        sd_card.mark_card_uninit();
+        let Ok(fs) = storage::mount(&sd_card) else {
+            if send_fallback(&mut link, fallback::NO_SD) {
+                gba::wait_for_gba_to_leave(&mut link);
+            }
+            blink_code(&mut status_led, &mut delay, blink::SD_CARD);
+            continue;
+        };
+
+        let mut rom = match fs.root_dir().open_file(target_filename) {
             Ok(rom) => rom,
             Err(e) => {
                 error!("can't open {}: {:?}", target_filename, e);
                 if let Some(screen) = fallback::missing_rom(target_filename) {
-                    send_fallback(&mut link, screen);
+                    if send_fallback(&mut link, screen) {
+                        gba::wait_for_gba_to_leave(&mut link);
+                    }
                 }
-                blink_error_and_halt(&mut status_led, &mut delay, blink::NO_ROM);
+                blink_code(&mut status_led, &mut delay, blink::NO_ROM);
+                continue;
             }
         };
 
@@ -125,36 +139,36 @@ fn main() -> ! {
             Ok(()) => {
                 let _ = status_led.set_high();
                 info!("done, the GBA should be running {}", target_filename);
-                // Only the USB interrupt is left running.
-                loop {
-                    cortex_m::asm::wfi();
-                }
+                gba::wait_for_gba_to_leave(&mut link);
             }
             Err(UploadError::NoGba) => {
-                debug!("no GBA yet, still trying");
+                debug!("the GBA went away before the upload started");
             }
             Err(e @ (UploadError::Protocol | UploadError::CrcMismatch)) => {
                 warn!("upload failed ({:?}), starting over", e);
             }
             Err(UploadError::Fs) => {
                 error!("reading {} from the SD card failed", target_filename);
-                blink_error_and_halt(&mut status_led, &mut delay, blink::SD_CARD);
+                blink_code(&mut status_led, &mut delay, blink::SD_CARD);
             }
             Err(e @ (UploadError::TooSmall | UploadError::TooBig | UploadError::BadHeader)) => {
+                // No error screen for this one. The GBA is still waiting, so
+                // the next round lands straight back here and keeps blinking.
                 error!("{} isn't a usable multiboot ROM ({:?})", target_filename, e);
-                blink_error_and_halt(&mut status_led, &mut delay, blink::BAD_ROM);
+                blink_code(&mut status_led, &mut delay, blink::BAD_ROM);
             }
         }
     }
 }
 
-/// Sends one of the built-in error screens, retrying until a GBA takes it.
-fn send_fallback<L: Link>(link: &mut L, rom: &'static [u8]) {
+/// Sends one of the built-in error screens. Returns false if the GBA went
+/// away before it could be sent.
+fn send_fallback<L: Link>(link: &mut L, rom: &'static [u8]) -> bool {
     info!("sending the error screen to the GBA");
     loop {
         match gba::upload(link, &mut RomSlice::new(rom)) {
-            Ok(()) => return,
-            Err(UploadError::NoGba) => debug!("no GBA yet, still trying"),
+            Ok(()) => return true,
+            Err(UploadError::NoGba) => return false,
             Err(e) => warn!("error screen upload failed ({:?}), starting over", e),
         }
     }

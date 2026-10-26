@@ -168,6 +168,49 @@ fn find_gba<L: Link>(link: &mut L) -> Result<(), UploadError> {
     Err(UploadError::NoGba)
 }
 
+/// How often to poll while waiting for a GBA to show up or go away. The link
+/// isn't touched in between, so a game running on the GBA is left alone.
+const IDLE_POLL_MS: u32 = 20;
+
+/// Blocks until a GBA waiting for multiboot answers a poll.
+///
+/// This only listens; the transfer itself starts in [`upload`]. In between,
+/// the firmware reads the switch and the SD card, so both are only looked at
+/// once there's a GBA to send to.
+pub fn wait_for_gba<L: Link>(link: &mut L) {
+    let mut polls: u32 = 0;
+    loop {
+        let reply = link.transfer(0x6202);
+        if (reply >> 16) as u16 == 0x7202 {
+            return;
+        }
+        polls += 1;
+        if polls.is_multiple_of(250) {
+            // About every 5 s.
+            debug!("waiting for a GBA, last reply {:#010x}", reply);
+        }
+        link.delay_ms(IDLE_POLL_MS);
+    }
+}
+
+/// Blocks until the GBA stops answering polls for half a second, i.e. it is
+/// running what we sent or has been switched off.
+///
+/// Called after each upload, so the next [`wait_for_gba`] waits for a new
+/// GBA instead of finding the same one again.
+pub fn wait_for_gba_to_leave<L: Link>(link: &mut L) {
+    let quiet_polls_needed = 500 / IDLE_POLL_MS;
+    let mut quiet_polls = 0;
+    while quiet_polls < quiet_polls_needed {
+        if (link.transfer(0x6202) >> 16) as u16 == 0x7202 {
+            quiet_polls = 0;
+        } else {
+            quiet_polls += 1;
+        }
+        link.delay_ms(IDLE_POLL_MS);
+    }
+}
+
 // =============================================================================
 // UPLOAD
 // =============================================================================
@@ -415,6 +458,65 @@ mod tests {
             gba.client_data = client_data;
             gba.random = random;
             assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
+        }
+    }
+
+    #[test]
+    fn wait_for_gba_returns_once_it_answers() {
+        let mut gba = MockGba::new();
+        gba.boot_delay = 300;
+        wait_for_gba(&mut gba);
+        assert_eq!(gba.transfers, 301);
+        assert_eq!(gba.elapsed_ms, 300 * IDLE_POLL_MS as u64);
+
+        // Waiting doesn't start anything, so the upload still goes through.
+        assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
+    }
+
+    #[test]
+    fn wait_for_gba_to_leave_needs_half_a_second_of_quiet() {
+        let mut gba = MockGba::new();
+        assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
+
+        let start = gba.elapsed_ms;
+        wait_for_gba_to_leave(&mut gba);
+        assert_eq!(gba.elapsed_ms - start, 500);
+    }
+
+    #[test]
+    fn wait_for_gba_to_leave_waits_while_the_bios_still_answers() {
+        let mut gba = MockGba::new();
+        gba.after_upload = [true; 40].into();
+        assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
+
+        let start = gba.elapsed_ms;
+        wait_for_gba_to_leave(&mut gba);
+        assert!(gba.after_upload.is_empty());
+        assert_eq!(gba.elapsed_ms - start, (40 * IDLE_POLL_MS + 500) as u64);
+    }
+
+    #[test]
+    fn wait_for_gba_to_leave_starts_over_if_it_answers_again() {
+        // Quiet for 0.2 s, one more answer, then quiet: the half second of
+        // quiet has to count from that last answer.
+        let mut gba = MockGba::new();
+        gba.after_upload = [false; 10].into_iter().chain([true]).collect();
+        assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
+
+        let start = gba.elapsed_ms;
+        wait_for_gba_to_leave(&mut gba);
+        assert_eq!(gba.elapsed_ms - start, (11 * IDLE_POLL_MS + 500) as u64);
+    }
+
+    #[test]
+    fn two_gbas_one_after_the_other() {
+        let rom = test_rom(0x400);
+        for _ in 0..2 {
+            let mut gba = MockGba::new();
+            wait_for_gba(&mut gba);
+            assert_eq!(upload_to(&mut gba, &rom), Ok(()));
+            wait_for_gba_to_leave(&mut gba);
+            assert!(gba.finished());
         }
     }
 }

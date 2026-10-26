@@ -39,39 +39,28 @@ pub mod blink {
     pub const BAD_ROM: u32 = 4;
 }
 
-/// Blinks `led` `count` times, pauses, and repeats forever.
-///
-/// Used for errors that retrying can't fix. Nothing else goes out on the
-/// link port after this, but the USB log keeps running.
-pub fn blink_error_and_halt<PIN: OutputPin>(led: &mut PIN, delay: &mut Delay, count: u32) -> ! {
-    loop {
-        for _ in 0..count {
-            let _ = led.set_high();
-            delay.delay_ms(200);
-            let _ = led.set_low();
-            delay.delay_ms(200);
-        }
-        delay.delay_ms(1200);
+/// Blinks `led` `count` times, then pauses, so codes shown back to back can
+/// be told apart.
+pub fn blink_code<PIN: OutputPin>(led: &mut PIN, delay: &mut Delay, count: u32) {
+    for _ in 0..count {
+        let _ = led.set_high();
+        delay.delay_ms(200);
+        let _ = led.set_low();
+        delay.delay_ms(200);
     }
+    delay.delay_ms(1200);
 }
 
 // =============================================================================
 // DIAGNOSTICS & SWITCH
 // =============================================================================
 
-/// Sets up the status LED (off) and reads the 3-position switch to pick the
-/// ROM file.
+/// Sets up the status LED (off) and the 3-position ROM select switch.
 ///
-/// Evaluates to `(status_led, filename)`. The switch common is wired to
-/// ground and GP17/GP21 have pull-ups, so a low pin means "selected":
-///
-/// | GP17 | GP21 | File       |
-/// |------|------|------------|
-/// | low  | -    | `mb_1.gba` |
-/// | high | low  | `mb_2.gba` |
-/// | high | high | `mb_3.gba` |
-///
-/// The switch is only read once at boot.
+/// Evaluates to `(status_led, read_switch)`. `read_switch()` reads the switch
+/// there and then and returns the file it picks (see
+/// [`selected_rom`](mb_adv_firmware::switch::selected_rom)). It's called each
+/// time a GBA shows up, so the switch can be moved while the Pico stays on.
 #[macro_export]
 macro_rules! init_diagnostics_and_switches {
     ($pins:expr) => {{
@@ -82,15 +71,13 @@ macro_rules! init_diagnostics_and_switches {
 
         let sw_pos1 = $pins.gpio17.into_pull_up_input();
         let sw_pos2 = $pins.gpio21.into_pull_up_input();
-
-        let target_filename = if sw_pos1.is_low().unwrap_or(false) {
-            "mb_1.gba"
-        } else if sw_pos2.is_low().unwrap_or(false) {
-            "mb_2.gba"
-        } else {
-            "mb_3.gba"
+        let read_switch = move || {
+            mb_adv_firmware::switch::selected_rom(
+                sw_pos1.is_low().unwrap_or(false),
+                sw_pos2.is_low().unwrap_or(false),
+            )
         };
 
-        (status_led, target_filename)
+        (status_led, read_switch)
     }};
 }

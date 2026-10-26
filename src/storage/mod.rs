@@ -25,11 +25,56 @@ pub mod fatfs_disk;
 #[cfg(target_os = "none")]
 pub mod pio_spi;
 
+use embedded_sdmmc::BlockDevice;
+use fatfs::{FileSystem, FsOptions};
+
+use fatfs_disk::{CardRef, SdCardFatfsBridge};
+
+/// How many times to try waking the card up before giving up.
+///
+/// Each try takes about 0.3 s when no card answers. The library's default of
+/// 50 meant a missing card took around 15 s to report, and a card that's
+/// there almost always answers on the first or second try.
+pub const ACQUIRE_RETRIES: u32 = 5;
+
+/// A mounted SD card, borrowing the card driver.
+pub type Fs<'a, D> = FileSystem<SdCardFatfsBridge<CardRef<'a, D>>>;
+
+/// Why [`mount`] failed.
+#[derive(Debug, PartialEq, Eq)]
+pub enum MountError {
+    /// No card answered: missing, badly seated, or not getting power.
+    NoCard,
+    /// A card answered, but there's no FAT filesystem on it.
+    NotFat,
+}
+
+/// Wakes the card up and mounts its FAT filesystem.
+///
+/// Called once per GBA, so a card that was swapped or put in after power-on
+/// is picked up. For an `SdCard`, call `mark_card_uninit()` first so it's
+/// really initialised again. The reason for a failure is also logged.
+pub fn mount<D: BlockDevice>(card: &D) -> Result<Fs<'_, D>, MountError> {
+    // Asking for the size is what wakes the card up.
+    match card.num_blocks() {
+        Ok(blocks) => log::info!("SD card found, {} MB", blocks.0 / 2048),
+        Err(e) => {
+            log::error!("SD card not responding: {:?}", e);
+            return Err(MountError::NoCard);
+        }
+    }
+
+    FileSystem::new(SdCardFatfsBridge::new(CardRef(card)), FsOptions::new()).map_err(|e| {
+        log::error!("can't mount the SD card: {:?}", e);
+        MountError::NotFat
+    })
+}
+
 /// An [`OutputPin`](embedded_hal_1::digital::OutputPin) that does nothing.
 ///
 /// `embedded_sdmmc::SdCard` drives the real CS pin itself, but
 /// [`ExclusiveDevice`](embedded_hal_bus::spi::ExclusiveDevice) still needs
-/// one. See [`init_storage_stack!`](crate::init_storage_stack).
+/// one. See [`init_sd_card!`](crate::init_sd_card).
 pub struct DummyCsPin;
 
 impl embedded_hal_1::digital::ErrorType for DummyCsPin {
@@ -46,8 +91,9 @@ impl embedded_hal_1::digital::OutputPin for DummyCsPin {
     }
 }
 
-/// Sets up the SD card's SPI on PIO1, the card and the FAT filesystem, and
-/// evaluates to a `Result<fatfs::FileSystem, fatfs::Error<()>>`.
+/// Sets up the SD card's SPI on PIO1 and the card driver, and evaluates to
+/// an `embedded_sdmmc::SdCard`. Nothing is sent to the card yet; [`mount`]
+/// does that.
 ///
 /// It's a macro rather than a function so the long HAL type of the SPI/SD
 /// stack never has to be written out in `main.rs`.
@@ -55,21 +101,17 @@ impl embedded_hal_1::digital::OutputPin for DummyCsPin {
 /// Takes `pins` (`rp_pico::Pins`), `pac` (`pac::Peripherals`) and a `Timer`.
 /// Uses GP5 (CS), GP6 (SCK), GP20 (MOSI, to the card's DI) and GP7 (MISO,
 /// from the card's DO).
-///
-/// Fails if the card doesn't answer or holds no FAT filesystem. The reason
-/// is logged.
 #[macro_export]
-macro_rules! init_storage_stack {
+macro_rules! init_sd_card {
     ($pins:expr, $pac:expr, $timer:expr) => {{
         use embedded_hal::digital::v2::OutputPin;
         use embedded_hal_bus::spi::ExclusiveDevice;
-        use embedded_sdmmc::SdCard;
-        use fatfs::{FileSystem, FsOptions};
+        use embedded_sdmmc::{sdcard::AcquireOpts, SdCard};
         use rp_pico::hal::{
             gpio::{FunctionPio1, PullUp},
             pio::PIOExt,
         };
-        use $crate::storage::{fatfs_disk::SdCardFatfsBridge, pio_spi::PioSpi, DummyCsPin};
+        use $crate::storage::{pio_spi::PioSpi, DummyCsPin, ACQUIRE_RETRIES};
 
         let mut spi_cs = $pins.gpio5.into_push_pull_output();
         let _ = spi_cs.set_high();
@@ -101,15 +143,10 @@ macro_rules! init_storage_stack {
         // SdCard drives CS itself (it needs to clock with CS high during
         // init), so the SpiDevice gets a CS pin that does nothing.
         let spi_device = ExclusiveDevice::new(spi, DummyCsPin, $timer);
-        let sd_card = SdCard::new(spi_device, spi_cs, $timer);
-
-        // The card is only initialised on first use, so ask for its size now
-        // to find out early whether it's there at all.
-        match sd_card.num_bytes() {
-            Ok(bytes) => log::info!("SD card found, {} MB", bytes / (1024 * 1024)),
-            Err(e) => log::error!("SD card not responding: {:?}", e),
-        }
-
-        FileSystem::new(SdCardFatfsBridge::new(sd_card), FsOptions::new())
+        let options = AcquireOpts {
+            use_crc: true,
+            acquire_retries: ACQUIRE_RETRIES,
+        };
+        SdCard::new_with_options(spi_device, spi_cs, $timer, options)
     }};
 }
