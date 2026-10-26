@@ -65,7 +65,10 @@ macro_rules! init_storage_stack {
         use embedded_hal_bus::spi::ExclusiveDevice;
         use embedded_sdmmc::SdCard;
         use fatfs::{FileSystem, FsOptions};
-        use rp_pico::hal::{gpio::FunctionPio1, pio::PIOExt};
+        use rp_pico::hal::{
+            gpio::{FunctionPio1, PullUp},
+            pio::PIOExt,
+        };
         use $crate::storage::{fatfs_disk::SdCardFatfsBridge, pio_spi::PioSpi, DummyCsPin};
 
         let mut spi_cs = $pins.gpio5.into_push_pull_output();
@@ -78,9 +81,21 @@ macro_rules! init_storage_stack {
         let spi = PioSpi::new(
             &mut pio1,
             sm0,
-            $pins.gpio6.into_function::<FunctionPio1>().into_dyn_pin(),
-            $pins.gpio20.into_function::<FunctionPio1>().into_dyn_pin(),
-            $pins.gpio7.into_function::<FunctionPio1>().into_dyn_pin(),
+            $pins
+                .gpio6
+                .into_function::<FunctionPio1>()
+                .into_pull_type::<PullUp>()
+                .into_dyn_pin(),
+            $pins
+                .gpio20
+                .into_function::<FunctionPio1>()
+                .into_pull_type::<PullUp>()
+                .into_dyn_pin(),
+            $pins
+                .gpio7
+                .into_function::<FunctionPio1>()
+                .into_pull_type::<PullUp>()
+                .into_dyn_pin(),
         );
 
         // SdCard drives CS itself (it needs to clock with CS high during

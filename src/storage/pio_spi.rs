@@ -19,7 +19,7 @@ use core::convert::Infallible;
 
 use embedded_hal_1::spi::{ErrorType, SpiBus};
 use rp_pico::hal::{
-    gpio::{DynPinId, FunctionPio1, Pin, PullDown},
+    gpio::{DynPinId, FunctionPio1, Pin, PullUp},
     pac::PIO1,
     pio::{
         Buffers, PIOBuilder, PinDir, PinState, Running, Rx, ShiftDirection, StateMachine,
@@ -41,7 +41,11 @@ const CLOCK_DIV_FRAC: u8 = 128; // 128/256 = 0.5
 // =============================================================================
 
 /// An SD card GPIO handed over to PIO1.
-pub type SpiPin = Pin<DynPinId, FunctionPio1, PullDown>;
+///
+/// The pull-up matters on MISO: before the card starts driving it, the line
+/// has to read as 0xFF. With a pull-down it reads 0x00, which the SD driver
+/// takes as a reply, so the card is never found.
+pub type SpiPin = Pin<DynPinId, FunctionPio1, PullUp>;
 
 /// One-byte-at-a-time SPI master on a PIO1 state machine.
 pub struct PioSpi<SM: StateMachineIndex> {
