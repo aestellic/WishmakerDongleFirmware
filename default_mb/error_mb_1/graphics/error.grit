@@ -1,0 +1,4 @@
+#
+# error : 64x64t, 1bpp, SBB-layout, not compressed.
+#
+-gt -gB4 -mR1 -mLs

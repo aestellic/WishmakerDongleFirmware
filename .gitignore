@@ -14,8 +14,12 @@ target/
 !.vscode/settings.json
 .idea/
 
+# multiboots
+build/
+*.elf
 *.gba
 *.sav
+!default_mb/**/*.gba
 
 # local Wokwi simulation files
 /wokwi.toml
