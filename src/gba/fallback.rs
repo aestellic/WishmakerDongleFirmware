@@ -7,11 +7,11 @@
 use fatfs::{IoBase, Read, Seek, SeekFrom};
 
 /// Shown when the SD card can't be read.
-pub static NO_SD: &[u8] = include_bytes!("../../default_mb/error_no_sd/error_no_sd.gba");
+pub static NO_SD: &[u8] = include_bytes!("../../default_mb/error_no_sd/error_no_sd_mb.gba");
 
-static MISSING_MB_1: &[u8] = include_bytes!("../../default_mb/error_mb_1/error_mb_1.gba");
-static MISSING_MB_2: &[u8] = include_bytes!("../../default_mb/error_mb_2/error_mb_2.gba");
-static MISSING_MB_3: &[u8] = include_bytes!("../../default_mb/error_mb_3/error_mb_3.gba");
+static MISSING_MB_1: &[u8] = include_bytes!("../../default_mb/error_mb_1/error_mb_1_mb.gba");
+static MISSING_MB_2: &[u8] = include_bytes!("../../default_mb/error_mb_2/error_mb_2_mb.gba");
+static MISSING_MB_3: &[u8] = include_bytes!("../../default_mb/error_mb_3/error_mb_3_mb.gba");
 
 /// The "`filename` not found" ROM for one of `mb_1.gba`..`mb_3.gba`.
 pub fn missing_rom(filename: &str) -> Option<&'static [u8]> {

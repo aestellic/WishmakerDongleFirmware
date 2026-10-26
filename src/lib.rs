@@ -22,8 +22,8 @@
 //! | GPIO       | Function                          |
 //! |------------|-----------------------------------|
 //! | GP0        | Link port SC (clock, Pico drives) |
-//! | GP1        | Link port SI (Pico -> GBA)        |
-//! | GP2        | Link port SO (GBA -> Pico)        |
+//! | GP1        | Link port SO (GBA -> Pico)        |
+//! | GP2        | Link port SI (Pico -> GBA)        |
 //! | GP3        | Link port SD (unused)             |
 //! | GP5        | SD card CS                        |
 //! | GP6        | SD card SCK (PIO1)                |

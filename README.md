@@ -21,8 +21,8 @@ multiboot mode accepts it.
 |-----------------------|-------------------------------------|
 | GP5, GP6, GP20, GP7   | microSD (CS, SCK, DI, DO) on PIO1   |
 | GP0                   | Link port SC                        |
-| GP1                   | Link port SI (Pico -> GBA)          |
-| GP2                   | Link port SO (GBA -> Pico)          |
+| GP1                   | Link port SO (GBA -> Pico)          |
+| GP2                   | Link port SI (Pico -> GBA)          |
 | GP17, GP21            | ROM select switch                   |
 
 ## Running
