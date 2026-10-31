@@ -30,26 +30,15 @@ instead.
 | GP2                   | Link port SI (Pico -> GBA)          |
 | GP17, GP21            | ROM select switch                   |
 
-## Quick start
-
-```sh
-rustup target add thumbv6m-none-eabi
-cargo install flip-link
-cargo run --release     # with the Pico plugged in while holding BOOTSEL
-```
-
-`cargo run` also needs [picotool](https://github.com/raspberrypi/picotool).
-
 ## Documentation
 
-- [SETUP.md](SETUP.md): installing the tools, building, flashing, making a
-  `.uf2`, preparing the SD card, wiring, the USB log and troubleshooting.
-- [DOCUMENTATION.md](DOCUMENTATION.md): how the code works, part by part,
-  and what the tests cover.
+- [SETUP.md](SETUP.md): installing the firmware, preparing the SD card and
+  the LED blink codes.
+- [DEVELOPERS.md](DEVELOPERS.md): setting up a dev environment, compiling,
+  flashing, unit tests, the USB log and debugging.
+- [DOCUMENTATION.md](DOCUMENTATION.md): how the code is structured.
 - [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md): what's done and
   what's still missing.
-
-The code itself has rustdoc comments; `cargo doc --open` to browse them.
 
 ## Credits
 

@@ -19,7 +19,7 @@
 - Sends a built-in error screen (`default_mb/`) when the SD card can't be read or the selected ROM is missing.
 - Builds and links for `thumbv6m-none-eabi` with no compiler, clippy or rustdoc warnings.
 - Tested on hardware with a FAT-formatted card and a GBA.
-- Setup and build instructions, including making a `.uf2`, are in `SETUP.md`. How the code works, and what the unit tests cover, is in `DOCUMENTATION.md`.
+- End-user setup is in `SETUP.md`, build/test/debug instructions (including making a `.uf2`) are in `DEVELOPERS.md`, and how the code is structured is in `DOCUMENTATION.md`.
 
 ## To do
 
