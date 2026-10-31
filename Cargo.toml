@@ -1,7 +1,7 @@
 [package]
 edition = "2021"
 name = "mb-adv-firmware"
-version = "0.1.0"
+version = "0.2.0"
 
 [[bin]]
 name = "mb-adv-firmware"
@@ -22,9 +22,8 @@ pio-proc = "0.2.2"
 # Board support (rp2040-hal is pulled in through this)
 rp-pico = "0.9"
 
-# USB: serial port for logs now, Mass Storage later (see IMPLEMENTATION_STATUS.md)
+# USB: serial port for the log; the Mass Storage side is our own (src/storage/usb_drive.rs)
 usb-device = "0.3"
-usbd_scsi = "0.1"
 usbd-serial = "0.2"
 
 # microSD: embedded-sdmmc is only used as the SPI block driver, fatfs does the filesystem

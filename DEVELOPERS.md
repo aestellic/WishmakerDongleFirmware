@@ -82,8 +82,9 @@ fails because the default target is the Pico.
 The tests run on your computer and cover the library side of the code. They
 use a simulated GBA (`src/gba/mock.rs`), which plays the console's half of the
 multiboot protocol and panics if anything arrives out of order, and an SD card
-in RAM (in the tests of `src/storage/fatfs_disk.rs`) that can be formatted as
-FAT and "pulled out" and put back.
+in RAM (`src/storage/ram_disk.rs`) that can be formatted as FAT, "pulled out"
+and put back, or given a bad block. The USB drive tests play the PC: they send
+real command blocks and check every status block that comes back.
 
 Covered:
 
@@ -96,14 +97,20 @@ Covered:
 - mounting: a ROM uploaded from a FAT card after a remount, mounting again for
   every GBA, a card put in after power-on, a blank card, a missing file
 - all four error screens, and the switch positions
+- the USB drive: reading and writing blocks, padding and residues, a bad
+  block, reads past the end, unknown commands, mismatched transfers, a bad
+  command block and the reset after it, and handing the card over (to the PC
+  when it connects, back on eject, suspend or reset, and an empty slot). One
+  test copies a whole FAT volume with a ROM over USB, ejects, and uploads the
+  ROM to the simulated GBA.
 
-The two PIO drivers and the USB log need the real chip, so they aren't
-covered.
+The two PIO drivers and the USB glue in `src/usb.rs` need the real chip, so
+they aren't covered.
 
 ## Watching the log
 
 The firmware shows up as a USB serial port while the Pico is plugged into a
-computer. The baud rate doesn't matter.
+computer, next to the SD card drive. The baud rate doesn't matter.
 
 - Windows: a COM port in Device Manager. PuTTY or the Arduino serial monitor
   both work.
@@ -116,7 +123,7 @@ Everything since power-on is kept until a terminal connects (up to 16 KB), so
 it's fine to open it late. A normal run looks roughly like this:
 
 ```text
-      12 INFO  mb_adv firmware 0.1.0
+      12 INFO  mb_adv firmware 0.2.0
       12 INFO  waiting for a GBA
     4180 INFO  GBA found, switch selects mb_1.gba
     4215 INFO  SD card found, 3728 MB
@@ -145,6 +152,13 @@ What the log usually means when something goes wrong:
   does). That's the supply dipping. If it only happens when running off the
   GBA, a capacitor across VCC and GND right at the SD breakout should fix it.
 - `can't open mb_N.gba`: the card is fine, the file is missing or misnamed.
+- `the SD card is in use as a USB drive, eject it on the PC to carry on`: a
+  GBA showed up while the computer has the card. Eject the drive, or unplug
+  the cable. The log port stays open either way; ejecting only gives up the
+  drive.
+- `no SD card for the USB drive`: there was no card (or it didn't answer)
+  when the computer connected. Plug the USB cable in again after putting one
+  in.
 - `upload failed (Protocol)` or `(CrcMismatch)` again and again: words are
   getting corrupted on the link. A long or spliced cable can do that. Raising
   `INTER_TRANSFER_GAP_US` in `src/gba/pio.rs` gives the GBA more time between

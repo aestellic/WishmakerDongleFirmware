@@ -12,8 +12,8 @@ over the link cable (multiboot). The firmware reads a ROM from a microSD card
 and sends it, acting as the master that would normally be a second GBA.
 
 The link port and the SD card are both driven by PIO state machines: PIO0 for
-the link port, PIO1 for the SD card's SPI. Logs go out over the Pico's USB
-port as a serial device.
+the link port, PIO1 for the SD card's SPI. The Pico's USB port is a serial
+port for the log and a USB drive for the SD card at the same time.
 
 ## Source layout
 
@@ -29,12 +29,15 @@ tested on a PC:
 - `src/storage/mod.rs`: mounting the card, `init_sd_card!`
 - `src/storage/fatfs_disk.rs`: adapter between the SD card and fatfs
 - `src/storage/pio_spi.rs`: SPI on PIO1 for the SD card
+- `src/storage/usb_drive.rs`: the USB drive's Bulk-Only Transport
+- `src/storage/scsi.rs`: the drive's SCSI commands, and who has the card
+- `src/storage/ram_disk.rs`: SD card in RAM, tests only
 - `src/switch.rs`: which ROM each switch position selects
 
 The firmware binary connects the library to the Pico's hardware:
 
 - `src/main.rs`: startup and the main loop
-- `src/usb_log.rs`: log output over USB
+- `src/usb.rs`: the USB device, with the log port and the drive
 - `src/utils.rs`: LED blink codes and the switch setup macro
 
 `gba/pio.rs` and `storage/pio_spi.rs` are behind `#[cfg(target_os = "none")]`.
@@ -46,13 +49,14 @@ PC test binary.
 `main()` sets up, in order:
 
 1. the clocks, from the 12 MHz crystal to a 125 MHz system clock
-2. the USB log, first so that everything after it shows up in the log
+2. USB, first so that everything after it shows up in the log
 3. the LED and the switch pins (`init_diagnostics_and_switches!`), without
    reading the switch yet
 4. the link port on PIO0 (`GbaLink::new`), with SC on GP0, SI on GP2 and SO
    on GP1
 5. the SD card's SPI and card driver (`init_sd_card!`), without talking to
-   the card yet
+   the card yet. The card goes straight to the USB side with
+   `usb::give_sd_card`, see [USB drive](#usb-drive).
 
 ## Main loop
 
@@ -61,16 +65,20 @@ Each pass of the loop handles one GBA:
 1. `gba::wait_for_gba` polls the link port every 20 ms until a GBA in
    multiboot mode answers. Nothing is sent apart from the poll.
 2. The switch is read, so it can be changed between GBAs.
-3. The SD card is reset with `mark_card_uninit()` and mounted again with
+3. `take_sd_card` takes the card from the USB side. If a PC has it as a
+   drive, this waits, blinking 2, until the PC ejects it.
+4. The SD card is reset with `mark_card_uninit()` and mounted again with
    `storage::mount`. This is what lets a card be swapped or inserted while
    the Pico stays on.
-4. The selected `mb_N.gba` is opened and sent with `gba::upload`.
-5. `gba::wait_for_gba_to_leave` waits for half a second without an answer
-   from the GBA, so the next pass doesn't pick up the same one again.
+5. `send_rom` opens the selected `mb_N.gba` and sends it with `gba::upload`.
+6. The card goes back to the USB side, and `gba::wait_for_gba_to_leave`
+   waits for half a second without an answer from the GBA, so the next pass
+   doesn't pick up the same one again.
 
-When the card can't be mounted or the file isn't there, the matching error
-screen is sent instead and the LED blinks a code. Upload errors are handled
-like this:
+`send_rom` returns an `Outcome`, which says whether to turn the LED on, wait
+for an error screen to be picked up, or blink a code. When the card can't be
+mounted or the file isn't there, the matching error screen is sent instead
+and the LED blinks a code. Upload errors are handled like this:
 
 - `NoGba` (the GBA went away), `Protocol` and `CrcMismatch` (corrupted
   transfer): start over.
@@ -199,8 +207,8 @@ FAT filesystem. It returns `MountError::NoCard` when nothing answers and
 `init_sd_card!` creates the card driver with `ACQUIRE_RETRIES` (5) tries to
 initialise the card. Each try takes about 0.3 s when there's no card, and the
 library's default of 50 meant a missing card took around 15 s to report.
-`init_sd_card!` is a macro only because the full type of the SPI and driver
-stack is very long.
+`init_sd_card!` is a macro because it takes single pins and peripherals out
+of `pins` and `pac`. The type it builds is `storage::SdCard`.
 
 ## Error screens
 
@@ -220,10 +228,12 @@ returns a `read_switch` closure for the main loop to call.
 
 ## USB log
 
-`src/usb_log.rs` makes the Pico a USB serial device (CDC-ACM) and installs it
-as the backend for the [`log`](https://docs.rs/log) crate. That way the
-`info!`, `warn!` etc. in the library, and fatfs's own warnings, all end up
-there.
+`src/usb.rs` sets the Pico up as a composite USB device: a serial port
+(CDC-ACM) for the log and a Mass Storage interface for the
+[USB drive](#usb-drive). Everything USB runs in the USB interrupt. The serial
+port is installed as the backend for the [`log`](https://docs.rs/log) crate,
+so the `info!`, `warn!` etc. in the library, and fatfs's own warnings, all
+end up there.
 
 Log lines go into a 16 KB buffer and the USB interrupt sends them, so logging
 never waits on USB and can't upset the link timing. Nothing is sent until a
@@ -234,10 +244,72 @@ every retry at debug level, so its debug lines are filtered out, but its
 warnings and errors still come through.
 
 The device uses Raspberry Pi's USB ID for the Pico SDK serial port
-(`2e8a:0009`) and the product name `RPi_Pico_USB`.
+(`2e8a:0009`) and the product name `RPi_Pico_USB`. The serial port is
+interface 0, as it was before the drive was added, so its Linux
+`/dev/serial/by-id/` name didn't change. The device release number went from
+0.10 to 2.00 with the drive, so Windows sets the device up again instead of
+reusing what it remembered for the serial-only version.
 
 The panic handler in `main.rs` logs the panic message. The USB interrupt
 keeps running after a panic, so the message still makes it out.
+
+## USB drive
+
+With the Pico plugged into a PC, the SD card shows up as a removable drive.
+The PC sees raw blocks and does the FAT itself.
+
+### Who has the card
+
+The PC and the firmware must never use the card at the same time. The PC
+keeps parts of the FAT cached and would overwrite changes it doesn't know
+about, and the firmware could read a ROM the PC is halfway through writing.
+So the card belongs to one side at a time:
+
+- The `SdCard` lives in a static in `src/usb.rs` while nobody is using it.
+  The main loop takes it out for each GBA (`usb::take_sd_card`) and puts it
+  back after the upload (`usb::give_sd_card`). While it's out, the USB side
+  can't touch it.
+- A PC that has set the device up (`SET_CONFIGURATION`) asks for the card,
+  and gets it on its next command if the card is in the static. From then on
+  `take_sd_card` returns `None` and the main loop waits.
+- The PC gives the card back when the drive is ejected (START STOP UNIT with
+  LoEj set), when the bus is suspended (cable pulled, PC asleep) or when the
+  bus is reset. After a suspend it gets the card again when it wakes up;
+  after an eject or a reset it doesn't until it's plugged in again.
+- While the PC doesn't have the card it's told there's no medium, like a
+  card reader with nothing in it. When it gets the card, its next command
+  fails with "medium may have changed", so it forgets its cache and reads the
+  card again.
+
+If the card doesn't answer when the PC asks for it, the PC is told there's no
+medium and doesn't ask again until it's plugged in again. With no card, every
+try holds up the USB interrupt for over a second.
+
+### Transport
+
+`src/storage/usb_drive.rs` is the Bulk-Only Transport. Each command is a
+31-byte CBW from the PC, then the data in 64-byte packets, then a 13-byte CSW
+back. Blocks are read from or written to the card one at a time while the
+data moves, so only one block is in RAM. A reply shorter than what the PC
+asked for is padded and the CSW gives the real length as the residue. If the
+PC expects a different transfer from the one the command needs, it gets a
+phase error. A bad CBW stalls both endpoints until the PC sends a Bulk-Only
+Mass Storage Reset. The endpoints are behind the `BulkPipe` trait, so the
+unit tests can play the PC.
+
+`src/storage/scsi.rs` answers the SCSI commands: INQUIRY, REQUEST SENSE,
+TEST UNIT READY, READ CAPACITY(10), READ FORMAT CAPACITIES, READ(10),
+WRITE(10), MODE SENSE(6) and (10), START STOP UNIT, PREVENT ALLOW MEDIUM
+REMOVAL, VERIFY(10) and SYNCHRONIZE CACHE(10). That's enough for Linux,
+Windows and macOS. Anything else fails with "invalid command".
+
+`MassStorage` in `src/usb.rs` is the `usb-device` class around it: the
+interface and endpoint descriptors, GET MAX LUN (always 0), the Bulk-Only
+reset request, and passing the card to `UsbDrive::poll`.
+
+The SD card stays at 400 kHz, so the drive is slow, and the USB interrupt
+holds up the main loop while it reads or writes a block. Neither matters for
+uploads, since the PC never has the card while a GBA is being served.
 
 ## Status LED
 
@@ -255,5 +327,7 @@ codes mean is in [SETUP.md](SETUP.md#led-blink-codes).
 - rust-fatfs: <https://github.com/rafalh/rust-fatfs>
 - embedded-sdmmc 0.7: <https://docs.rs/embedded-sdmmc/0.7.0/embedded_sdmmc/>
 - SD Physical Layer Simplified Specification: <https://www.sdcard.org/downloads/pls/>
+- USB Mass Storage, Bulk-Only Transport: <https://www.usb.org/sites/default/files/usbmassbulk_10.pdf>
+- SCSI command drafts (SPC-2, SBC-2), T10: <https://www.t10.org/drafts.htm>
 - tangrs/usb-gba-multiboot: <https://github.com/tangrs/usb-gba-multiboot>
 - zaksabeast/Portable-Pico-Multibooter: <https://github.com/zaksabeast/Portable-Pico-Multibooter>

@@ -17,12 +17,12 @@
 - A missing SD card is reported in about 1.5 s (5 wake-up tries instead of the library's 50, and only one wake-up per GBA).
 - Logs over the Pico's USB port as a serial device, and the LED blinks a code after a failed attempt (see the README).
 - Sends a built-in error screen (`default_mb/`) when the SD card can't be read or the selected ROM is missing.
+- USB Mass Storage: the SD card shows up as a drive next to the log serial port (composite device). Our own Bulk-Only Transport and SCSI code (`src/storage/usb_drive.rs`, `src/storage/scsi.rs`), with unit tests. The card is handed over explicitly, so the PC and the firmware never use it at the same time: the PC has it from when it connects until it ejects the drive or goes away, and the firmware waits for that. Not tested on hardware yet.
 - Builds and links for `thumbv6m-none-eabi` with no compiler, clippy or rustdoc warnings.
 - Tested on hardware with a FAT-formatted card and a GBA.
 - End-user setup is in `SETUP.md`, build/test/debug instructions (including making a `.uf2`) are in `DEVELOPERS.md`, and how the code is structured is in `DOCUMENTATION.md`.
 
 ## To do
 
-1. Raise the SD SPI clock once the card has been initialised (it currently stays at 400 kHz).
-2. USB Mass Storage, with an explicit handoff so the PC and the firmware never use the FAT filesystem at the same time. `usb-device` is already used for the log port, and `usbd_scsi` is in `Cargo.toml` for this. The log serial port and Mass Storage can share the USB connection as a composite device.
-3. Allow passing picotool directory as environment variable at compile time.
+1. Raise the SD SPI clock once the card has been initialised (it currently stays at 400 kHz). This would also make the USB drive a lot faster.
+2. Allow passing picotool directory as environment variable at compile time.

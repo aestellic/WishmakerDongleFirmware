@@ -18,6 +18,11 @@ and the switch and card can be changed while the Pico stays on.
 If the card or the selected file is missing, the GBA gets an error screen
 instead.
 
+Plugged into a computer, the board shows the SD card as a USB drive, so ROMs
+can be copied without taking the card out. Eject the drive when done; the
+board doesn't send ROMs while the computer has the card. The same USB port
+also carries a serial log.
+
 - LED on: the last upload finished.
 - LED blinking: something went wrong. The number of blinks says what, see
   [SETUP.md](SETUP.md#led-blink-codes).

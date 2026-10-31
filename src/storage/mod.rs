@@ -13,6 +13,9 @@
 //! `embedded-sdmmc` has its own FAT implementation, but we don't use it. We
 //! only use its block driver and let `rust-fatfs` handle the filesystem.
 //!
+//! The same card driver also backs the USB drive ([`usb_drive`]), which
+//! hands the PC raw blocks and leaves the FAT to the PC.
+//!
 //! # References
 //!
 //! - `rust-fatfs`: <https://github.com/rafalh/rust-fatfs>
@@ -24,6 +27,10 @@ pub mod fatfs_disk;
 // Pico only, for the same reason as `gba::pio`.
 #[cfg(target_os = "none")]
 pub mod pio_spi;
+#[cfg(test)]
+pub(crate) mod ram_disk;
+mod scsi;
+pub mod usb_drive;
 
 use embedded_sdmmc::BlockDevice;
 use fatfs::{FileSystem, FsOptions};
@@ -91,12 +98,27 @@ impl embedded_hal_1::digital::OutputPin for DummyCsPin {
     }
 }
 
+/// The card driver as [`init_sd_card!`](crate::init_sd_card) builds it.
+#[cfg(target_os = "none")]
+pub type SdCard = embedded_sdmmc::SdCard<
+    embedded_hal_bus::spi::ExclusiveDevice<
+        pio_spi::PioSpi<rp_pico::hal::pio::SM0>,
+        DummyCsPin,
+        rp_pico::hal::Timer,
+    >,
+    rp_pico::hal::gpio::Pin<
+        rp_pico::hal::gpio::bank0::Gpio5,
+        rp_pico::hal::gpio::FunctionSioOutput,
+        rp_pico::hal::gpio::PullDown,
+    >,
+    rp_pico::hal::Timer,
+>;
+
 /// Sets up the SD card's SPI on PIO1 and the card driver, and evaluates to
-/// an `embedded_sdmmc::SdCard`. Nothing is sent to the card yet; [`mount`]
-/// does that.
+/// an [`SdCard`]. Nothing is sent to the card yet; [`mount`] does that.
 ///
-/// It's a macro rather than a function so the long HAL type of the SPI/SD
-/// stack never has to be written out in `main.rs`.
+/// It's a macro rather than a function because it takes single pins and
+/// peripherals out of `pins` and `pac` without moving the whole structs.
 ///
 /// Takes `pins` (`rp_pico::Pins`), `pac` (`pac::Peripherals`) and a `Timer`.
 /// Uses GP5 (CS), GP6 (SCK), GP20 (MOSI, to the card's DI) and GP7 (MISO,

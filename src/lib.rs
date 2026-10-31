@@ -20,7 +20,8 @@
 //!
 //! The on-board LED stays on after a successful transfer and blinks a code
 //! when something is wrong. The firmware also logs what it is doing over the
-//! Pico's USB port (see the README).
+//! Pico's USB port, and shows the SD card to a PC as a USB drive
+//! ([`storage::usb_drive`]). The card is only ever used by one side at a time.
 //!
 //! ## Pin map
 //!
