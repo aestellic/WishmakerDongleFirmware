@@ -242,7 +242,7 @@ way it reads a file from the card.
 
 `src/switch.rs`. The switch connects GP17 or GP21 to ground, so the pin it's
 set to reads low. GP17 low selects
-`mb_1.gba`, otherwise GP21 low selects `mb_2.gba`, otherwise it's `mb_3.gba`.
+`mb_3.gba`, otherwise GP21 low selects `mb_2.gba`, otherwise it's `mb_1.gba`.
 That's a plain function so it can be tested. The macro in `src/utils.rs`
 returns a `read_switch` closure for the main loop to call.
 

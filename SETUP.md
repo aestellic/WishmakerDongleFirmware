@@ -1,45 +1,51 @@
 # Setup
 
+## Obtaining the firmware
+
+You need the latest mb_adv firmware (the `.uf2` file), which you can find [here](https://github.com/aestellic/mb-adv/releases/latest). 
+
+- If you want to use the mb_adv as a GB-Link, download the latest GB-Link firmware [here](https://github.com/GB-Link/GBLink-Firmware/releases/latest).
+- If you're a developer and want to make your own firmware, see [DEVELOPERS.md](DEVELOPERS.md#making-a-uf2).
+
 ## Installing the firmware
 
-You need the firmware as a `.uf2` file. If you're building it yourself, see
-[DEVELOPERS.md](DEVELOPERS.md#making-a-uf2).
-
-1. Hold the BOOTSEL button on the Pico while plugging it into your computer.
-   It shows up as a USB drive called `RPI-RP2`.
-2. Copy the `.uf2` file onto that drive.
-3. The Pico reboots by itself when the copy is done. That's it.
-
-The error screens are built into the firmware, so the `.uf2` is the only
-file you need apart from the SD card.
+1. Hold the BOOTSEL button on the mb_adv while plugging it into your computer/phone.
+   It'll show up as a USB drive called `RPI-RP2`.
+2. Copy the `.uf2` file onto the `RPI-RP2` drive.
+3. The mb_adv will eject itself and reboot when the copy is done.
 
 ## Preparing the SD card
 
-- Format the card as FAT32. FAT16 works as well, but exFAT doesn't. Cards
-  over 32 GB usually come formatted as exFAT, so reformat those first.
-- Put your ROMs in the top folder of the card and name them `mb_1.gba`,
-  `mb_2.gba` and `mb_3.gba`. The switch picks which one gets sent.
-- The ROMs have to be multiboot ROMs (often named `*_mb.gba`), 256 KB or
-  smaller. Regular cartridge ROMs won't work.
+- Format the SD card as FAT32. FAT16 works as well, but exFAT and NTFS do not. SD 
+  cards over 32 GB usually come formatted as exFAT, so reformat those first.
+- Put your ROMs in the root of the SD card and name them `mb_1.gba`,
+  `mb_2.gba` and `mb_3.gba`. The switch on the mb_adv determines which one gets sent.
+- The ROMs have to be multiboot ROMs, which are specially-formatted GBA ROMs that are 
+  256 KB or smaller. Regular cartridge ROMs won't work.
 
 ### Copying ROMs without taking the card out
 
-With the card in the board, plug the Pico into a computer. The card shows up
-as a removable drive and the ROMs can be copied straight onto it.
+While the mb_adv is plugged into a computer/phone, the SD card appears as a USB
+drive, so ROMs can be copied without taking the card out. Make sure to eject
+the drive when done, as the mb_adv doesn't send ROMs while the drive is mounted.
 
-While the card is a drive the board doesn't send ROMs, because the computer
-is using the card. A GBA plugged in then just waits, and the LED blinks twice.
-Eject the drive on the computer (or unplug the USB cable) and the GBA gets its
-ROM. Plugging the cable in again makes it a drive again.
+## Using the mb_adv
 
-## LED blink codes
+1. Plug the mb_adv into your GBA/GBA SP/Game Boy Player.
+2. Turn on the GBA while holding Start + Select.
+3. A multiboot from the SD card should be loaded onto your GBA/GBA SP/Game Boy Player.
 
-The LED stays on after a ROM was sent successfully. If something goes wrong,
-it blinks a number of times and then waits for the next GBA. When the card
-isn't detected or the file is missing, the GBA also shows an error screen.
+
+### Troubleshooting
+
+If you encounter any errors, please [ensure your device is compatible](COMPATIBILITY.md) with the mb_adv.
+
+If something goes wrong, an LED on the mb_adv will blink a number of times (see the below chart).
+If an SD card isn't detected or the selected multiboot ROM is missing, the GBA will also show an error screen.
 
 | Blinks | Problem |
 |--------|---------|
-| 2 | The SD card isn't detected, or isn't formatted as FAT. Or it's in use as a USB drive: eject it on the computer. |
-| 3 | The selected `mb_N.gba` isn't on the card |
-| 4 | The file isn't a usable multiboot ROM (bad header, too small, or bigger than 256 KB). This keeps blinking for as long as the GBA is waiting. |
+|Solid|The last upload finished successfully|
+|  2  | The SD card isn't detected, or isn't formatted as FAT. Or it's in use as a USB drive: eject it on the computer. |
+|  3  | The selected `mb_N.gba` isn't on the card |
+|  4  | The file isn't a usable multiboot ROM (bad header, too small, or bigger than 256 KB). This keeps blinking for as long as the GBA is waiting. |
