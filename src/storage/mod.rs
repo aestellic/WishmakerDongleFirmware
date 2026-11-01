@@ -30,6 +30,7 @@ pub mod pio_spi;
 #[cfg(test)]
 pub(crate) mod ram_disk;
 mod scsi;
+pub mod speed;
 pub mod usb_drive;
 
 use embedded_sdmmc::BlockDevice;
@@ -98,9 +99,14 @@ impl embedded_hal_1::digital::OutputPin for DummyCsPin {
     }
 }
 
-/// The card driver as [`init_sd_card!`](crate::init_sd_card) builds it.
+/// The card, as [`init_sd_card!`](crate::init_sd_card) builds it: the
+/// driver behind a [`SpeedSwitch`](speed::SpeedSwitch).
 #[cfg(target_os = "none")]
-pub type SdCard = embedded_sdmmc::SdCard<
+pub type SdCard = speed::SpeedSwitch<SdCardDriver>;
+
+/// `embedded-sdmmc`'s card driver on our SPI.
+#[cfg(target_os = "none")]
+pub type SdCardDriver = embedded_sdmmc::SdCard<
     embedded_hal_bus::spi::ExclusiveDevice<
         pio_spi::PioSpi<rp_pico::hal::pio::SM0>,
         DummyCsPin,
@@ -113,6 +119,17 @@ pub type SdCard = embedded_sdmmc::SdCard<
     >,
     rp_pico::hal::Timer,
 >;
+
+#[cfg(target_os = "none")]
+impl speed::ClockedCard for SdCardDriver {
+    fn mark_card_uninit(&self) {
+        embedded_sdmmc::SdCard::mark_card_uninit(self);
+    }
+
+    fn set_full_speed(&self, on: bool) {
+        self.spi(|device| device.bus_mut().set_full_speed(on));
+    }
+}
 
 /// Sets up the SD card's SPI on PIO1 and the card driver, and evaluates to
 /// an [`SdCard`]. Nothing is sent to the card yet; [`mount`] does that.
@@ -133,14 +150,13 @@ macro_rules! init_sd_card {
             gpio::{FunctionPio1, PullUp},
             pio::PIOExt,
         };
-        use $crate::storage::{pio_spi::PioSpi, DummyCsPin, ACQUIRE_RETRIES};
+        use $crate::storage::{pio_spi::PioSpi, speed::SpeedSwitch, DummyCsPin, ACQUIRE_RETRIES};
 
         let mut spi_cs = $pins.gpio5.into_push_pull_output();
         let _ = spi_cs.set_high();
 
-        // Runs at 400 kHz, the speed cards must be initialised at. We stay at
-        // that speed afterwards too, which is slow but fine for ROMs up to
-        // 256 KB.
+        // Starts at 400 kHz, the speed cards must be initialised at. The
+        // SpeedSwitch below raises it once the card is awake.
         let (mut pio1, sm0, _, _, _) = $pac.PIO1.split(&mut $pac.RESETS);
         let spi = PioSpi::new(
             &mut pio1,
@@ -169,6 +185,8 @@ macro_rules! init_sd_card {
             use_crc: true,
             acquire_retries: ACQUIRE_RETRIES,
         };
-        SdCard::new_with_options(spi_device, spi_cs, $timer, options)
+        SpeedSwitch::new(SdCard::new_with_options(
+            spi_device, spi_cs, $timer, options,
+        ))
     }};
 }

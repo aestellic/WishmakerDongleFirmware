@@ -96,6 +96,9 @@ Covered:
   seeking, reading past the end
 - mounting: a ROM uploaded from a FAT card after a remount, mounting again for
   every GBA, a card put in after power-on, a blank card, a missing file
+- the SD clock: every wake-up at 400 kHz and everything after at full
+  speed, back to 400 kHz for each new card, staying at 400 kHz if full speed
+  fails, and a pulled card not being mistaken for that
 - all four error screens, and the switch positions
 - the USB drive: reading and writing blocks, padding and residues, a bad
   block, reads past the end, unknown commands, mismatched transfers, a bad
@@ -151,6 +154,10 @@ What the log usually means when something goes wrong:
   commands, then went quiet when it powered itself up (that's what ACMD41
   does). That's the supply dipping. If it only happens when running off the
   GBA, a capacitor across VCC and GND right at the SD breakout should fix it.
+- `the SD card failed at full speed but works at 400 kHz`: the SD lines
+  don't cope with 12.5 MHz. Everything still works, only slower. Shorter
+  wires usually fix it. If not, set `FULL_SPEED_CLOCK_DIV` in
+  `src/storage/pio_spi.rs` to `(3, 0)` for 8.3 MHz.
 - `can't open mb_N.gba`: the card is fine, the file is missing or misnamed.
 - `the SD card is in use as a USB drive, eject it on the PC to carry on`: a
   GBA showed up while the computer has the card. Eject the drive, or unplug

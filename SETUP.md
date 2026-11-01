@@ -25,8 +25,7 @@ file you need apart from the SD card.
 ### Copying ROMs without taking the card out
 
 With the card in the board, plug the Pico into a computer. The card shows up
-as a removable drive and the ROMs can be copied straight onto it. It's slow,
-so a full 256 KB ROM takes several seconds.
+as a removable drive and the ROMs can be copied straight onto it.
 
 While the card is a drive the board doesn't send ROMs, because the computer
 is using the card. A GBA plugged in then just waits, and the LED blinks twice.

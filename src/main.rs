@@ -1,8 +1,11 @@
+// AUTHOR: Aestellic, Faariq and NAK
+
 //! Firmware entry point for the mb_adv board.
 //!
 //! The protocol and storage code lives in the `mb_adv_firmware` library
 //! (`src/lib.rs`), which also has the overview and pin map. This file only
 //! wires it to the Pico's hardware.
+//!
 
 #![no_std]
 #![no_main]

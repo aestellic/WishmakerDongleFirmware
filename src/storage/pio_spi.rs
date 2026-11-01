@@ -31,10 +31,19 @@ use rp_pico::hal::{
 // TIMING
 // =============================================================================
 
-// State machine clock = 125 MHz / 62.5 = 2 MHz. Each bit takes 5 cycles, so
-// SCK runs at 400 kHz, the speed SD cards must be initialised at.
-const CLOCK_DIV_INT: u16 = 62;
-const CLOCK_DIV_FRAC: u8 = 128; // 128/256 = 0.5
+// Each bit takes 5 state machine cycles, so SCK = state machine clock / 5.
+// The dividers are (integer, 256ths).
+
+// 125 MHz / 62.5 = 2 MHz, SCK 400 kHz: the most a card may be clocked at
+// while it's being initialised.
+const INIT_CLOCK_DIV: (u16, u8) = (62, 128);
+
+// 125 MHz / 2 = 62.5 MHz, SCK 12.5 MHz, once the card is up. Cards take up
+// to 25 MHz in SPI mode, but MISO is sampled right at the rising edge, 48 ns
+// after the card was told to change it, and the GPIO input synchronisers
+// take 16 ns of that. This leaves room for the card's output delay (14 ns at
+// most) and the wiring. An integer divider also means no clock jitter.
+const FULL_SPEED_CLOCK_DIV: (u16, u8) = (2, 0);
 
 // =============================================================================
 // DRIVER
@@ -49,14 +58,14 @@ pub type SpiPin = Pin<DynPinId, FunctionPio1, PullUp>;
 
 /// One-byte-at-a-time SPI master on a PIO1 state machine.
 pub struct PioSpi<SM: StateMachineIndex> {
-    _sm: StateMachine<(PIO1, SM), Running>,
+    sm: StateMachine<(PIO1, SM), Running>,
     rx: Rx<(PIO1, SM)>,
     tx: Tx<(PIO1, SM)>,
     _pins: [SpiPin; 3], // kept so the pins stay assigned to PIO1
 }
 
 impl<SM: StateMachineIndex> PioSpi<SM> {
-    /// Loads the shift program into `pio` and starts it on `sm`.
+    /// Loads the shift program into `pio` and starts it on `sm`, at 400 kHz.
     ///
     /// - `sck`: clock out
     /// - `mosi`: data to the card (the card's DI)
@@ -89,7 +98,7 @@ impl<SM: StateMachineIndex> PioSpi<SM> {
             .in_pin_base(miso_num)
             .out_shift_direction(ShiftDirection::Left)
             .in_shift_direction(ShiftDirection::Left)
-            .clock_divisor_fixed_point(CLOCK_DIV_INT, CLOCK_DIV_FRAC)
+            .clock_divisor_fixed_point(INIT_CLOCK_DIV.0, INIT_CLOCK_DIV.1)
             .buffers(Buffers::RxTx)
             .build(sm);
 
@@ -103,11 +112,25 @@ impl<SM: StateMachineIndex> PioSpi<SM> {
         ]);
 
         Self {
-            _sm: sm.start(),
+            sm: sm.start(),
             rx,
             tx,
             _pins: [sck, mosi, miso],
         }
+    }
+
+    /// Switches SCK between 400 kHz, for waking the card up, and 12.5 MHz.
+    ///
+    /// Only called between transfers, while the program waits for the next
+    /// byte with SCK low, and the divider can change on a running state
+    /// machine without glitches anyway.
+    pub fn set_full_speed(&mut self, on: bool) {
+        let (int, frac) = if on {
+            FULL_SPEED_CLOCK_DIV
+        } else {
+            INIT_CLOCK_DIV
+        };
+        self.sm.clock_divisor_fixed_point(int, frac);
     }
 
     /// Sends one byte and returns the byte the card sent back.

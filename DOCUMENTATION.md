@@ -29,6 +29,7 @@ tested on a PC:
 - `src/storage/mod.rs`: mounting the card, `init_sd_card!`
 - `src/storage/fatfs_disk.rs`: adapter between the SD card and fatfs
 - `src/storage/pio_spi.rs`: SPI on PIO1 for the SD card
+- `src/storage/speed.rs`: SD clock, slow for waking the card up, fast after
 - `src/storage/usb_drive.rs`: the USB drive's Bulk-Only Transport
 - `src/storage/scsi.rs`: the drive's SCSI commands, and who has the card
 - `src/storage/ram_disk.rs`: SD card in RAM, tests only
@@ -168,8 +169,9 @@ value to raise.
 ## SD card
 
 The card is read through several layers. `PioSpi` provides SPI,
-`embedded_sdmmc::SdCard` speaks the SD protocol on top of it,
-`SdCardFatfsBridge` turns the card's 512-byte blocks into the byte stream
+`embedded_sdmmc::SdCard` speaks the SD protocol on top of it, `SpeedSwitch`
+sets the SPI clock around it, `SdCardFatfsBridge` turns the card's 512-byte
+blocks into the byte stream
 fatfs expects, and [rust-fatfs](https://github.com/rafalh/rust-fatfs)
 handles the filesystem. Only the card driver of `embedded-sdmmc` is used, not
 its FAT code.
@@ -179,10 +181,28 @@ its FAT code.
 `src/storage/pio_spi.rs`. On the PCB the card's DI is on GP20 and DO on GP7.
 The RP2040's hardware SPI0 can only send on GP7 and receive on GP20, so the
 card has its own SPI on PIO1 instead. It's SPI mode 0, MSB first, one byte at
-a time, at 400 kHz. Cards have to be initialised at 400 kHz or less, and the
-firmware stays at that speed afterwards, which means a full 256 KB ROM takes
-several seconds to read. Speeding it up after initialisation is on the to-do
-list.
+a time. Each bit takes 5 state machine cycles, so the clock divider sets the
+speed: 62.5 gives 400 kHz, 2 gives 12.5 MHz. `set_full_speed` switches
+between the two.
+
+Cards take up to 25 MHz in SPI mode, but 12.5 MHz leaves timing margin. MISO
+is sampled at the rising edge of SCK, 48 ns after the falling edge where the
+card changes it. The GPIO input synchronisers take 16 ns of that, and the
+card's output delay can be up to 14 ns. The rest is left for the wiring.
+
+### SpeedSwitch
+
+`src/storage/speed.rs`. Cards must be initialised at 400 kHz or less.
+`SpeedSwitch` wraps the card driver and drops to 400 kHz whenever the card is
+woken up again (`mark_card_uninit`, once per GBA and whenever the USB side
+gets the card back). It wakes the card at that speed, then switches to
+12.5 MHz for everything after.
+
+If an access fails at full speed, it starts over: it wakes the card at
+400 kHz and tries the access once more. If that works, the wiring probably
+can't take the faster clock. The card then stays at 400 kHz until the Pico
+is reset, and the log says so. If the access fails at both speeds (the card
+was pulled out, say), that doesn't count against full speed.
 
 ### SdCardFatfsBridge
 
@@ -307,9 +327,10 @@ Windows and macOS. Anything else fails with "invalid command".
 interface and endpoint descriptors, GET MAX LUN (always 0), the Bulk-Only
 reset request, and passing the card to `UsbDrive::poll`.
 
-The SD card stays at 400 kHz, so the drive is slow, and the USB interrupt
-holds up the main loop while it reads or writes a block. Neither matters for
-uploads, since the PC never has the card while a GBA is being served.
+The USB interrupt holds up the main loop while it reads or writes a block,
+which at 12.5 MHz is well under a millisecond plus whatever the card itself
+takes. That doesn't matter for uploads, since the PC never has the card
+while a GBA is being served.
 
 ## Status LED
 

@@ -14,6 +14,7 @@
   - the SD adapter on a RAM disk, including formatting a FAT volume, writing `mb_1.gba` and uploading it after a remount,
   - waiting for a GBA to arrive and leave, serving several GBAs in a row, and a card put in after power-on.
 - Serves one GBA after another without a reset. The switch and the SD card are read when each GBA shows up, not at boot.
+- The SD card runs at 12.5 MHz once it's been initialised at 400 kHz (`src/storage/speed.rs`). If full speed fails where 400 kHz works, it stays at 400 kHz and logs a warning. Not tested on hardware yet.
 - A missing SD card is reported in about 1.5 s (5 wake-up tries instead of the library's 50, and only one wake-up per GBA).
 - Logs over the Pico's USB port as a serial device, and the LED blinks a code after a failed attempt (see the README).
 - Sends a built-in error screen (`default_mb/`) when the SD card can't be read or the selected ROM is missing.
@@ -24,5 +25,4 @@
 
 ## To do
 
-1. Raise the SD SPI clock once the card has been initialised (it currently stays at 400 kHz). This would also make the USB drive a lot faster.
-2. Allow passing picotool directory as environment variable at compile time.
+1. Allow passing picotool directory as environment variable at compile time.
