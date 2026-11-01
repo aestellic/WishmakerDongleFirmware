@@ -29,6 +29,17 @@ While the mb_adv is plugged into a computer/phone, the SD card appears as a USB
 drive, so ROMs can be copied without taking the card out. Make sure to eject
 the drive when done, as the mb_adv doesn't send ROMs while the drive is mounted.
 
+### Where do I get multiboot ROMs?
+
+Here's some cool multiboots I've found and/or helped develop so far:
+
+- [Poké Transporter GB](https://www.ptgb.net/)
+- [Pokémon Distribution ROMs](https://github.com/aestellic/AuraMewMultibootTool)
+- Animal Crossing NES->GBA Ports (you will have to find/dump these on your own)
+- [RTC Editor](https://www.gamebrew.org/wiki/RTCSET_Dump_GBA)
+
+Feel free to email me if you've found/developed a multiboot that you think should be added to this list!
+
 ## Using the mb_adv
 
 1. Plug the mb_adv into your GBA/GBA SP/Game Boy Player.
