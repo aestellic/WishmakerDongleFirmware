@@ -31,12 +31,8 @@ use embedded_hal::digital::v2::OutputPin;
 
 /// Blink codes, so a failure can be told apart without a PC attached.
 pub mod blink {
-    /// The SD card doesn't answer, or has no FAT filesystem on it.
-    pub const SD_CARD: u32 = 2;
-    /// The selected `mb_N.gba` isn't on the card.
-    pub const NO_ROM: u32 = 3;
-    /// The ROM is there but isn't a usable multiboot image.
-    pub const BAD_ROM: u32 = 4;
+    /// The ROM exists on flash but isn't a usable multiboot.
+    pub const BAD_ROM: u32 = 2;
 }
 
 /// Blinks `led` `count` times, then pauses, so codes shown back to back can
@@ -59,7 +55,7 @@ pub fn blink_code<PIN: OutputPin>(led: &mut PIN, delay: &mut Delay, count: u32) 
 ///
 /// Evaluates to `(status_led, read_switch)`. `read_switch()` reads the switch
 /// there and then and returns the file it picks (see
-/// [`selected_rom`](mb_adv_firmware::switch::selected_rom)). It's called each
+/// [`selected_rom`](wishmaker_dongle_firmware::switch::selected_rom)). It's called each
 /// time a GBA shows up, so the switch can be moved while the Pico stays on.
 #[macro_export]
 macro_rules! init_diagnostics_and_switches {
@@ -69,10 +65,10 @@ macro_rules! init_diagnostics_and_switches {
         let mut status_led = $pins.led.into_push_pull_output();
         let _ = status_led.set_low();
 
-        let sw_pos1 = $pins.gpio17.into_pull_up_input();
-        let sw_pos2 = $pins.gpio21.into_pull_up_input();
+        let sw_pos1 = $pins.gpio21.into_pull_up_input();
+        let sw_pos2 = $pins.gpio22.into_pull_up_input();
         let read_switch = move || {
-            mb_adv_firmware::switch::selected_rom(
+            wishmaker_dongle_firmware::switch::selected_rom(
                 sw_pos1.is_low().unwrap_or(false),
                 sw_pos2.is_low().unwrap_or(false),
             )

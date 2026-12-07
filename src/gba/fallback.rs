@@ -6,19 +6,15 @@
 
 use fatfs::{IoBase, Read, Seek, SeekFrom};
 
-/// Shown when the SD card can't be read.
-pub static NO_SD: &[u8] = include_bytes!("../../default_mb/error_no_sd/error_no_sd_mb.gba");
+static MB_1: &[u8] = include_bytes!(env!("MB_1"));
+static MB_2: &[u8] = include_bytes!(env!("MB_2"));
+static MB_3: &[u8] = include_bytes!(env!("MB_3"));
 
-static MISSING_MB_1: &[u8] = include_bytes!("../../default_mb/error_mb_1/error_mb_1_mb.gba");
-static MISSING_MB_2: &[u8] = include_bytes!("../../default_mb/error_mb_2/error_mb_2_mb.gba");
-static MISSING_MB_3: &[u8] = include_bytes!("../../default_mb/error_mb_3/error_mb_3_mb.gba");
-
-/// The "`filename` not found" ROM for one of `mb_1.gba`..`mb_3.gba`.
-pub fn missing_rom(filename: &str) -> Option<&'static [u8]> {
+pub fn get_rom(filename: &str) -> Option<&'static [u8]> {
     match filename {
-        "mb_1.gba" => Some(MISSING_MB_1),
-        "mb_2.gba" => Some(MISSING_MB_2),
-        "mb_3.gba" => Some(MISSING_MB_3),
+        "mb_1.gba" => Some(MB_1),
+        "mb_2.gba" => Some(MB_2),
+        "mb_3.gba" => Some(MB_3),
         _ => None,
     }
 }
@@ -27,8 +23,7 @@ pub fn missing_rom(filename: &str) -> Option<&'static [u8]> {
 // ROM IN FLASH AS A FILE
 // =============================================================================
 
-/// Lets [`upload`](super::upload) read a ROM straight from flash, the same
-/// way it reads one from the SD card.
+/// Lets [`upload`](super::upload) read a ROM straight from flash
 pub struct RomSlice {
     data: &'static [u8],
     pos: usize,
@@ -66,33 +61,5 @@ impl Seek for RomSlice {
         }
         self.pos = new as usize;
         Ok(self.pos as u64)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::gba::mock::MockGba;
-    use crate::gba::upload;
-
-    #[test]
-    fn every_fallback_uploads() {
-        let roms = [
-            NO_SD,
-            missing_rom("mb_1.gba").unwrap(),
-            missing_rom("mb_2.gba").unwrap(),
-            missing_rom("mb_3.gba").unwrap(),
-        ];
-        for rom in roms {
-            let mut gba = MockGba::new();
-            assert_eq!(upload(&mut gba, &mut RomSlice::new(rom)), Ok(()));
-            assert_eq!(gba.header, rom[..0xC0]);
-            assert_eq!(gba.program[..rom.len() - 0xC0], rom[0xC0..]);
-        }
-    }
-
-    #[test]
-    fn no_fallback_for_other_names() {
-        assert_eq!(missing_rom("mb_4.gba"), None);
     }
 }

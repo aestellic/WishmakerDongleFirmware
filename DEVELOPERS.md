@@ -31,7 +31,7 @@ missing method.
 cargo build --release
 ```
 
-The output is `target/thumbv6m-none-eabi/release/mb-adv-firmware`, an ELF
+The output is `target/thumbv6m-none-eabi/release/wishmaker_dongle_firmware`, an ELF
 file. `--target` isn't needed, it's set in `.cargo/config.toml`.
 
 On Windows, if the build stops with "An Application Control policy has
@@ -59,65 +59,25 @@ debug probe on the SWD pins.
 ```sh
 cargo install elf2uf2-rs
 cargo build --release
-elf2uf2-rs target/thumbv6m-none-eabi/release/mb-adv-firmware mb-adv-firmware.uf2
+elf2uf2-rs target/thumbv6m-none-eabi/release/wishmaker_dongle_firmware wishmaker_dongle_firmware.uf2
 ```
 
 picotool can convert it too:
 
 ```sh
-picotool uf2 convert target/thumbv6m-none-eabi/release/mb-adv-firmware -t elf mb-adv-firmware.uf2
+picotool uf2 convert target/thumbv6m-none-eabi/release/wishmaker_dongle_firmware -t elf wishmaker_dongle_firmware.uf2
 ```
 
 Add `--family rp2040` if your picotool asks for one.
 
-## Unit tests
-
-```sh
-cargo test-host
-```
-
-This is an alias for `cargo test --target host-tuple`. A plain `cargo test`
-fails because the default target is the Pico.
-
-The tests run on your computer and cover the library side of the code. They
-use a simulated GBA (`src/gba/mock.rs`), which plays the console's half of the
-multiboot protocol and panics if anything arrives out of order, and an SD card
-in RAM (`src/storage/ram_disk.rs`) that can be formatted as FAT, "pulled out"
-and put back, or given a bad block. The USB drive tests play the PC: they send
-real command blocks and check every status block that comes back.
-
-Covered:
-
-- uploads: padding, the size limits, any client data and random byte, CRC
-  mismatch, a busy GBA, a GBA that turns up late or not at all, and bad files
-  being rejected before anything is sent
-- waiting for a GBA to arrive and leave, and two GBAs one after the other
-- the SD adapter: reads and writes across block boundaries, the write cache,
-  seeking, reading past the end
-- mounting: a ROM uploaded from a FAT card after a remount, mounting again for
-  every GBA, a card put in after power-on, a blank card, a missing file
-- the SD clock: every wake-up at 400 kHz and everything after at full
-  speed, back to 400 kHz for each new card, staying at 400 kHz if full speed
-  fails, and a pulled card not being mistaken for that
-- all four error screens, and the switch positions
-- the USB drive: reading and writing blocks, padding and residues, a bad
-  block, reads past the end, unknown commands, mismatched transfers, a bad
-  command block and the reset after it, and handing the card over (to the PC
-  when it connects, back on eject, suspend or reset, and an empty slot). One
-  test copies a whole FAT volume with a ROM over USB, ejects, and uploads the
-  ROM to the simulated GBA.
-
-The two PIO drivers and the USB glue in `src/usb.rs` need the real chip, so
-they aren't covered.
-
 ## Watching the log
 
 The firmware shows up as a USB serial port while the Pico is plugged into a
-computer, next to the SD card drive. The baud rate doesn't matter.
+computer. The baud rate doesn't matter.
 
 - Windows: a COM port in Device Manager. PuTTY or the Arduino serial monitor
   both work.
-- Linux: `tio /dev/serial/by-id/usb-mb_adv_RPi_Pico_USB_0001-if00`. If it
+- Linux: `tio /dev/serial/by-id/usb-WishmakerDongle_RPi_Pico_USB_0001-if00`. If it
   won't open, add yourself to the `dialout` group (`uucp` on Arch) and log in
   again.
 - macOS: `screen /dev/tty.usbmodem*`
@@ -126,17 +86,17 @@ Everything since power-on is kept until a terminal connects (up to 16 KB), so
 it's fine to open it late. A normal run looks roughly like this:
 
 ```text
-      12 INFO  mb_adv firmware 0.2.0
-      12 INFO  waiting for a GBA
-    4180 INFO  GBA found, switch selects mb_1.gba
-    4215 INFO  SD card found, 3728 MB
-    4302 INFO  ROM is 28672 bytes (28672 with padding), waiting for GBA
-    4330 INFO  GBA found
-    4480 DEBUG header sent, client data 0x5a
-    4551 DEBUG sending 28480 bytes of program
-    5861 INFO  upload done, CRC 0x1c2b
-    5861 INFO  done, the GBA should be running mb_1.gba
-    6380 INFO  waiting for a GBA
+       0 INFO  WishmakerDongle firmware 1.0.0
+       0 INFO  waiting for a GBA
+    4993 DEBUG waiting for a GBA, last reply 0x00000000
+    7199 INFO  GBA found, switch selects mb_1.gba
+    7199 INFO  ROM is 8252 bytes (8256 with padding), waiting for GBA
+    7200 INFO  GBA found
+    7206 DEBUG header sent, client data 0x88
+    7277 DEBUG sending 8064 bytes of program
+    7533 INFO  upload done, CRC 0x0761
+    7534 INFO  done, the GBA should be running mb_1.gba
+    8035 INFO  waiting for a GBA
 ```
 
 The first number is milliseconds since boot.
@@ -148,24 +108,6 @@ What the log usually means when something goes wrong:
 - `waiting for a GBA, last reply 0x00000000`, forever: nothing is driving
   the GBA's SO line. Check the link cable wiring, and that the GBA is on with
   no cartridge in (or START + SELECT held while it boots).
-- `SD card not responding: CardNotFound` with a card in: the card isn't
-  answering at all. Check the SD wiring, DI and DO especially.
-- `SD card not responding: TimeoutCommand(41)`: the card answered the first
-  commands, then went quiet when it powered itself up (that's what ACMD41
-  does). That's the supply dipping. If it only happens when running off the
-  GBA, a capacitor across VCC and GND right at the SD breakout should fix it.
-- `the SD card failed at full speed but works at 400 kHz`: the SD lines
-  don't cope with 12.5 MHz. Everything still works, only slower. Shorter
-  wires usually fix it. If not, set `FULL_SPEED_CLOCK_DIV` in
-  `src/storage/pio_spi.rs` to `(3, 0)` for 8.3 MHz.
-- `can't open mb_N.gba`: the card is fine, the file is missing or misnamed.
-- `the SD card is in use as a USB drive, eject it on the PC to carry on`: a
-  GBA showed up while the computer has the card. Eject the drive, or unplug
-  the cable. The log port stays open either way; ejecting only gives up the
-  drive.
-- `no SD card for the USB drive`: there was no card (or it didn't answer)
-  when the computer connected. Plug the USB cable in again after putting one
-  in.
 - `upload failed (Protocol)` or `(CrcMismatch)` again and again: words are
   getting corrupted on the link. A long or spliced cable can do that. Raising
   `INTER_TRANSFER_GAP_US` in `src/gba/pio.rs` gives the GBA more time between

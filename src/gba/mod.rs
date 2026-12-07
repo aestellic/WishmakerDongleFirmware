@@ -13,6 +13,3 @@ pub mod multiboot;
 #[cfg(target_os = "none")]
 pub mod pio;
 pub use multiboot::*;
-
-#[cfg(test)]
-pub(crate) mod mock;

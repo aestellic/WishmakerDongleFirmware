@@ -1,9 +1,7 @@
-//! The Pico's USB port: a serial port for the log, and the SD card as a USB
-//! drive.
+//! The Pico's USB port shows up as a serial port for the debug log
 //!
 //! Both share one USB connection (a composite device). On the PC the board
-//! shows up as a serial port (COMx on Windows, `/dev/ttyACM0` on Linux) and
-//! as a removable drive.
+//! shows up as a serial port (COMx on Windows, `/dev/ttyACM0` on Linux).
 //!
 //! # Log
 //!
@@ -13,15 +11,6 @@
 //! interrupt, so logging never blocks. Whatever was logged before the
 //! terminal was opened is kept, up to [`QUEUE_LEN`] bytes, so the boot
 //! messages aren't lost.
-//!
-//! # Drive
-//!
-//! When nobody is using the SD card it sits in [`CARD`]. The main loop takes
-//! it out for each GBA ([`take_sd_card`]) and puts it back afterwards
-//! ([`give_sd_card`]). The USB interrupt serves the PC from there, but only
-//! once the PC has been handed the card (see
-//! `mb_adv_firmware::storage::usb_drive`), and while it has it
-//! [`take_sd_card`] returns `None`.
 //!
 //! # References
 //!
@@ -38,14 +27,9 @@ use core::fmt::{self, Write};
 
 use critical_section::Mutex;
 use log::{Level, LevelFilter, Log, Metadata, Record};
-use mb_adv_firmware::storage::{
-    usb_drive::{BulkPipe, UsbDrive, PACKET_LEN},
-    SdCard,
-};
 use rp_pico::hal::{clocks::UsbClock, pac, pac::interrupt, usb::UsbBus};
 use usb_device::{
     class_prelude::*,
-    control::{Recipient, RequestType},
     prelude::*,
 };
 use usbd_serial::SerialPort;
@@ -92,142 +76,12 @@ impl Write for Queue {
 }
 
 // =============================================================================
-// MASS STORAGE CLASS
-// =============================================================================
-
-const CLASS_MASS_STORAGE: u8 = 0x08;
-const SUBCLASS_SCSI: u8 = 0x06;
-const PROTOCOL_BULK_ONLY: u8 = 0x50;
-
-// Class requests (Bulk-Only Transport, section 3).
-const BULK_ONLY_RESET: u8 = 0xFF;
-const GET_MAX_LUN: u8 = 0xFE;
-
-/// The SD card while nobody is using it. See the module docs.
-static CARD: Mutex<RefCell<Option<SdCard>>> = Mutex::new(RefCell::new(None));
-
-/// The Mass Storage interface: two bulk endpoints in front of a
-/// [`UsbDrive`].
-struct MassStorage {
-    interface: InterfaceNumber,
-    bulk_in: EndpointIn<'static, UsbBus>,
-    bulk_out: EndpointOut<'static, UsbBus>,
-    drive: UsbDrive,
-}
-
-struct Pipe<'a> {
-    bulk_in: &'a EndpointIn<'static, UsbBus>,
-    bulk_out: &'a EndpointOut<'static, UsbBus>,
-}
-
-impl BulkPipe for Pipe<'_> {
-    fn read(&mut self, packet: &mut [u8; PACKET_LEN]) -> Option<usize> {
-        self.bulk_out.read(packet).ok()
-    }
-
-    fn write(&mut self, packet: &[u8]) -> bool {
-        self.bulk_in.write(packet).is_ok()
-    }
-
-    fn stall(&mut self) {
-        self.bulk_in.stall();
-        self.bulk_out.stall();
-    }
-}
-
-impl MassStorage {
-    fn new(bus: &'static UsbBusAllocator<UsbBus>) -> Self {
-        Self {
-            interface: bus.interface(),
-            bulk_in: bus.bulk(PACKET_LEN as u16),
-            bulk_out: bus.bulk(PACKET_LEN as u16),
-            drive: UsbDrive::new(),
-        }
-    }
-
-    /// True if `req` is a class request for this interface.
-    fn is_ours(&self, req: &control::Request) -> bool {
-        req.request_type == RequestType::Class
-            && req.recipient == Recipient::Interface
-            && req.index == u8::from(self.interface) as u16
-    }
-}
-
-impl UsbClass<UsbBus> for MassStorage {
-    fn get_configuration_descriptors(
-        &self,
-        writer: &mut DescriptorWriter,
-    ) -> usb_device::Result<()> {
-        writer.interface(
-            self.interface,
-            CLASS_MASS_STORAGE,
-            SUBCLASS_SCSI,
-            PROTOCOL_BULK_ONLY,
-        )?;
-        writer.endpoint(&self.bulk_in)?;
-        writer.endpoint(&self.bulk_out)
-    }
-
-    fn reset(&mut self) {
-        self.drive.usb_reset();
-    }
-
-    fn control_in(&mut self, xfer: ControlIn<UsbBus>) {
-        if self.is_ours(xfer.request()) && xfer.request().request == GET_MAX_LUN {
-            // One logical unit, number 0.
-            let _ = xfer.accept_with(&[0]);
-        }
-    }
-
-    fn control_out(&mut self, xfer: ControlOut<UsbBus>) {
-        if self.is_ours(xfer.request()) && xfer.request().request == BULK_ONLY_RESET {
-            self.drive.mass_storage_reset();
-            let _ = xfer.accept();
-        }
-    }
-
-    fn poll(&mut self) {
-        let mut pipe = Pipe {
-            bulk_in: &self.bulk_in,
-            bulk_out: &self.bulk_out,
-        };
-        critical_section::with(|cs| {
-            self.drive.poll(&mut pipe, CARD.borrow_ref(cs).as_ref());
-        });
-    }
-}
-
-/// Takes the SD card for the firmware. `None` while the PC has it.
-pub fn take_sd_card() -> Option<SdCard> {
-    critical_section::with(|cs| {
-        let pc_has_it = USB
-            .borrow_ref(cs)
-            .as_ref()
-            .is_some_and(|usb| usb.storage.drive.pc_has_card());
-        if pc_has_it {
-            None
-        } else {
-            CARD.borrow_ref_mut(cs).take()
-        }
-    })
-}
-
-/// Puts the SD card back where the USB drive can use it.
-pub fn give_sd_card(card: SdCard) {
-    // Whoever uses it next starts by waking it up again, in case it was
-    // swapped in the meantime.
-    card.mark_card_uninit();
-    critical_section::with(|cs| CARD.borrow_ref_mut(cs).replace(card));
-}
-
-// =============================================================================
 // USB DEVICE
 // =============================================================================
 
 struct Usb {
     device: UsbDevice<'static, UsbBus>,
     serial: SerialPort<'static, UsbBus>,
-    storage: MassStorage,
     /// Device state after the last poll, to spot changes.
     state: UsbDeviceState,
 }
@@ -261,14 +115,6 @@ impl Usb {
         if state == self.state {
             return;
         }
-        match state {
-            // Coming back from suspend isn't a new PC.
-            UsbDeviceState::Configured if self.state != UsbDeviceState::Suspend => {
-                self.storage.drive.usb_configured();
-            }
-            UsbDeviceState::Suspend => self.storage.drive.usb_suspended(),
-            _ => {}
-        }
         self.state = state;
     }
 }
@@ -277,7 +123,7 @@ static USB: Mutex<RefCell<Option<Usb>>> = Mutex::new(RefCell::new(None));
 static QUEUE: Mutex<RefCell<Queue>> = Mutex::new(RefCell::new(Queue::new()));
 
 /// Starts USB (log serial port and drive) and installs the serial port as
-/// the `log` backend. The drive is empty until [`give_sd_card`].
+/// the `log` backend.
 pub fn init(
     regs: pac::USBCTRL_REGS,
     dpram: pac::USBCTRL_DPRAM,
@@ -291,7 +137,6 @@ pub fn init(
     // The serial port goes first so it stays interface 0, which keeps the
     // Linux /dev/serial/by-id/ name the same as before the drive was added.
     let serial = SerialPort::new(bus);
-    let storage = MassStorage::new(bus);
 
     // 2e8a:0009 is Raspberry Pi's ID for the Pico SDK's USB serial port, so
     // the host treats us like any other Pico serial device. `lsusb` prints the
@@ -299,7 +144,7 @@ pub fn init(
     // `dmesg` and /dev/serial/by-id/.
     let device = UsbDeviceBuilder::new(bus, UsbVidPid(0x2E8A, 0x0009))
         .strings(&[StringDescriptors::default()
-            .manufacturer("mb_adv")
+            .manufacturer("WishmakerDongle")
             .product("RPi_Pico_USB")
             .serial_number("0001")])
         .unwrap()
@@ -314,7 +159,6 @@ pub fn init(
         USB.borrow_ref_mut(cs).replace(Usb {
             device,
             serial,
-            storage,
             state: UsbDeviceState::Default,
         })
     });
@@ -331,7 +175,7 @@ pub fn init(
 fn USBCTRL_IRQ() {
     critical_section::with(|cs| {
         if let Some(usb) = USB.borrow_ref_mut(cs).as_mut() {
-            if usb.device.poll(&mut [&mut usb.serial, &mut usb.storage]) {
+            if usb.device.poll(&mut [&mut usb.serial]) {
                 // Nothing is read from the PC; just drain whatever was typed.
                 let _ = usb.serial.read(&mut [0; 64]);
             }
@@ -358,11 +202,8 @@ fn millis() -> u32 {
 
 impl Log for UsbLogger {
     fn enabled(&self, metadata: &Metadata) -> bool {
-        // The SD driver logs every retry at debug level, which buries
-        // everything else. Only keep its warnings and errors.
-        !(metadata.target().starts_with("embedded_sdmmc") && metadata.level() > Level::Warn)
+        !(metadata.level() <= Level::Warn)
     }
-
     fn log(&self, record: &Record) {
         if !self.enabled(record.metadata()) {
             return;

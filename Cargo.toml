@@ -1,10 +1,10 @@
 [package]
 edition = "2021"
-name = "mb-adv-firmware"
-version = "0.2.0"
+name = "wishmaker_dongle_firmware"
+version = "1.0.0"
 
 [[bin]]
-name = "mb-adv-firmware"
+name = "wishmaker_dongle_firmware"
 test = false
 bench = false
 
@@ -22,12 +22,11 @@ pio-proc = "0.2.2"
 # Board support (rp2040-hal is pulled in through this)
 rp-pico = "0.9"
 
-# USB: serial port for the log; the Mass Storage side is our own (src/storage/usb_drive.rs)
+# USB: serial port for the log
 usb-device = "0.3"
 usbd-serial = "0.2"
 
-# microSD: embedded-sdmmc is only used as the SPI block driver, fatfs does the filesystem
-embedded-sdmmc = "0.7"
+# Legacy carryover from previous version of firmware
 fatfs = { git = "https://github.com/rafalh/rust-fatfs", default-features = false, features = ["log_level_warn"] }
 
 # cargo build/run

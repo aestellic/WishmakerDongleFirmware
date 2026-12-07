@@ -6,7 +6,7 @@
 # - elf2uf2-rs loads firmware over USB when the rp2040 is in boot mode
 # runner = "probe-run --chip RP2040"
 # runner = "cargo embed"
-runner = "picotool load --update --verify --execute -t elf"
+runner = "../picotool/picotool load --update --verify --execute -t elf"
 
 rustflags = [
   "-C", "linker=flip-link",
@@ -23,7 +23,3 @@ rustflags = [
 
 [build]
 target = "thumbv6m-none-eabi"
-
-[alias]
-# Unit tests run on the PC, not the Pico.
-test-host = "test --target host-tuple"

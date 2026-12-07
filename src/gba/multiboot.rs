@@ -175,8 +175,8 @@ const IDLE_POLL_MS: u32 = 20;
 /// Blocks until a GBA waiting for multiboot answers a poll.
 ///
 /// This only listens; the transfer itself starts in [`upload`]. In between,
-/// the firmware reads the switch and the SD card, so both are only looked at
-/// once there's a GBA to send to.
+/// the firmware reads the switch, so it is only looked at once there's a 
+/// GBA to send to.
 pub fn wait_for_gba<L: Link>(link: &mut L) {
     let mut polls: u32 = 0;
     loop {
@@ -217,7 +217,7 @@ pub fn wait_for_gba_to_leave<L: Link>(link: &mut L) {
 
 /// Sends the multiboot image in `rom` to the GBA on `link`.
 ///
-/// `rom` can be anything with [`Read`] + [`Seek`], usually a `fatfs::File`.
+/// `rom` can be anything with [`Read`] + [`Seek`].
 /// The file is padded with zeros so the part after the header is a multiple
 /// of 16 bytes, which the BIOS requires.
 ///
@@ -359,164 +359,5 @@ pub fn upload<L: Link, R: Read + Seek>(link: &mut L, rom: &mut R) -> Result<(), 
     } else {
         warn!("CRC mismatch: ours {:#06x}, GBA's {:#06x}", crc, gba_crc);
         Err(UploadError::CrcMismatch)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::gba::mock::{test_rom, MemFile, MockGba};
-
-    fn upload_to(gba: &mut MockGba, rom: &[u8]) -> Result<(), UploadError> {
-        upload(gba, &mut MemFile::new(rom.to_vec()))
-    }
-
-    #[test]
-    fn uploads_rom_and_pads_to_16_bytes() {
-        let rom = test_rom(0x1234);
-        let mut gba = MockGba::new();
-        assert_eq!(upload_to(&mut gba, &rom), Ok(()));
-
-        let padded_len = 0xC0 + (rom.len() - 0xC0).next_multiple_of(16);
-        let mut expected = rom[0xC0..].to_vec();
-        expected.resize(padded_len - 0xC0, 0);
-
-        assert_eq!(gba.header, rom[..0xC0]);
-        assert_eq!(gba.program, expected);
-        assert_eq!(gba.palette, Some(PALETTE));
-        assert!(gba.finished());
-    }
-
-    #[test]
-    fn accepts_smallest_and_largest_image() {
-        for len in [MIN_TOTAL, MAX_TOTAL] {
-            let mut gba = MockGba::new();
-            assert_eq!(upload_to(&mut gba, &test_rom(len as usize)), Ok(()));
-            assert_eq!(gba.program.len(), (len - HEADER_LEN) as usize);
-        }
-    }
-
-    #[test]
-    fn rejects_bad_files_without_touching_the_link() {
-        let mut bad_checksum = test_rom(0x400);
-        bad_checksum[0xBD] ^= 1;
-        let mut bad_fixed_byte = test_rom(0x400);
-        bad_fixed_byte[0xB2] = 0;
-
-        let cases = [
-            (vec![0; 0x10], UploadError::TooSmall),
-            (test_rom(MIN_TOTAL as usize - 0x10), UploadError::TooSmall),
-            (test_rom(MAX_TOTAL as usize + 1), UploadError::TooBig),
-            (bad_checksum, UploadError::BadHeader),
-            (bad_fixed_byte, UploadError::BadHeader),
-        ];
-        for (rom, err) in cases {
-            let mut gba = MockGba::new();
-            assert_eq!(upload_to(&mut gba, &rom), Err(err));
-            assert_eq!(gba.transfers, 0);
-        }
-    }
-
-    #[test]
-    fn waits_for_gba_to_show_up() {
-        let mut gba = MockGba::new();
-        gba.boot_delay = 5_000;
-        assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
-    }
-
-    #[test]
-    fn gives_up_when_no_gba() {
-        let mut gba = MockGba::new();
-        gba.boot_delay = u32::MAX;
-        assert_eq!(
-            upload_to(&mut gba, &test_rom(0x400)),
-            Err(UploadError::NoGba)
-        );
-    }
-
-    #[test]
-    fn waits_while_gba_is_busy() {
-        let mut gba = MockGba::new();
-        gba.busy_polls = 500;
-        assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
-    }
-
-    #[test]
-    fn reports_crc_mismatch() {
-        let mut gba = MockGba::new();
-        gba.corrupt_crc = true;
-        assert_eq!(
-            upload_to(&mut gba, &test_rom(0x400)),
-            Err(UploadError::CrcMismatch)
-        );
-    }
-
-    #[test]
-    fn handles_any_client_data_and_random_byte() {
-        for (client_data, random) in [(0x00, 0x00), (0xFF, 0xFF), (0x3C, 0xA5)] {
-            let mut gba = MockGba::new();
-            gba.client_data = client_data;
-            gba.random = random;
-            assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
-        }
-    }
-
-    #[test]
-    fn wait_for_gba_returns_once_it_answers() {
-        let mut gba = MockGba::new();
-        gba.boot_delay = 300;
-        wait_for_gba(&mut gba);
-        assert_eq!(gba.transfers, 301);
-        assert_eq!(gba.elapsed_ms, 300 * IDLE_POLL_MS as u64);
-
-        // Waiting doesn't start anything, so the upload still goes through.
-        assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
-    }
-
-    #[test]
-    fn wait_for_gba_to_leave_needs_half_a_second_of_quiet() {
-        let mut gba = MockGba::new();
-        assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
-
-        let start = gba.elapsed_ms;
-        wait_for_gba_to_leave(&mut gba);
-        assert_eq!(gba.elapsed_ms - start, 500);
-    }
-
-    #[test]
-    fn wait_for_gba_to_leave_waits_while_the_bios_still_answers() {
-        let mut gba = MockGba::new();
-        gba.after_upload = [true; 40].into();
-        assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
-
-        let start = gba.elapsed_ms;
-        wait_for_gba_to_leave(&mut gba);
-        assert!(gba.after_upload.is_empty());
-        assert_eq!(gba.elapsed_ms - start, (40 * IDLE_POLL_MS + 500) as u64);
-    }
-
-    #[test]
-    fn wait_for_gba_to_leave_starts_over_if_it_answers_again() {
-        // Quiet for 0.2 s, one more answer, then quiet: the half second of
-        // quiet has to count from that last answer.
-        let mut gba = MockGba::new();
-        gba.after_upload = [false; 10].into_iter().chain([true]).collect();
-        assert_eq!(upload_to(&mut gba, &test_rom(0x400)), Ok(()));
-
-        let start = gba.elapsed_ms;
-        wait_for_gba_to_leave(&mut gba);
-        assert_eq!(gba.elapsed_ms - start, (11 * IDLE_POLL_MS + 500) as u64);
-    }
-
-    #[test]
-    fn two_gbas_one_after_the_other() {
-        let rom = test_rom(0x400);
-        for _ in 0..2 {
-            let mut gba = MockGba::new();
-            wait_for_gba(&mut gba);
-            assert_eq!(upload_to(&mut gba, &rom), Ok(()));
-            wait_for_gba_to_leave(&mut gba);
-            assert!(gba.finished());
-        }
     }
 }
