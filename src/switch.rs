@@ -5,8 +5,8 @@
 //!
 //! | GP21 | GP22 | File       |
 //! |------|------|------------|
-//! | high | high | `mb_3.gba` |
-//! | high | low  | `mb_1.gba` |
+//! | high | high | `mb_1.gba` |
+//! | high | low  | `mb_3.gba` |
 //! | low  | -    | `mb_2.gba` |
 
 /// The ROM file picked by the switch, given which of its two pins are low.
@@ -14,8 +14,8 @@ pub fn selected_rom(pos1_low: bool, pos2_low: bool) -> &'static str {
     if pos1_low {
         "mb_2.gba"
     } else if pos2_low {
-        "mb_1.gba"
-    } else {
         "mb_3.gba"
+    } else {
+        "mb_1.gba"
     }
 }

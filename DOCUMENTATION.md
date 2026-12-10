@@ -147,7 +147,7 @@ value to raise.
 
 `src/switch.rs`. The switch connects GP21 or GP22 to ground, so the pin it's
 set to reads low. GP21 low selects `mb_2.gba`, otherwise GP22 low selects 
-`mb_1.gba`, otherwise it's `mb_3.gba`.
+`mb_3.gba`, otherwise it's `mb_1.gba`.
 The macro in `src/utils.rs` returns a `read_switch` closure for the main loop
 to call.
 
