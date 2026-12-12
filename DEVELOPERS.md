@@ -1,8 +1,9 @@
 # Developer notes
 
-Building, flashing, testing and debugging the firmware. For how the code is
-put together, see [DOCUMENTATION.md](DOCUMENTATION.md). The pin map is in the
-[README](README.md).
+This file documents how to build, flash, test, and debug the firmware. 
+General experience with utilizing terminal is assumed. For the general 
+code structure, see [DOCUMENTATION.md](DOCUMENTATION.md). The pin map is 
+in [README.md](README.md).
 
 ## Dev environment
 
@@ -18,29 +19,40 @@ cargo install flip-link
 For `cargo run` you also need [picotool](https://github.com/raspberrypi/picotool)
 on your `PATH`. Prebuilt binaries are in Raspberry Pi's
 [pico-sdk-tools releases](https://github.com/raspberrypi/pico-sdk-tools/releases).
-On Linux, picotool needs a udev rule to reach the Pico without `sudo`; its
-README covers that.
+On Linux, picotool needs a udev rule to communicate with the Pico without `sudo`. 
+This can be found in the picotool README.
 
 The firmware is built with Rust 1.99. A couple of newer standard library
 functions are used, so run `rustup update` if the build complains about a
 missing method.
 
+## Inserting new multiboots
+
+Add any needed multiboot ROMs to the `in` folder in the repo's root directory.
+They should be named `mb_N.gba`, where N is a number between 1 and 3
+(corresponding to the position of the switch on the dongle).
+
+If a multiboot ROM is omitted, an error screen ROM will be used instead (`default_mb`).
+
 ## Compiling
+
+First add the multiboot ROMs to `in/` (see [Inserting new multiboots](#inserting-new-multiboots)). Then:
 
 ```sh
 cargo build --release
 ```
 
-The output is `target/thumbv6m-none-eabi/release/wishmaker_dongle_firmware`, an ELF
-file. `--target` isn't needed, it's set in `.cargo/config.toml`.
+The ELF file is outputted to `target/thumbv6m-none-eabi/release/wishmaker_dongle_firmware`.
 
 On Windows, if the build stops with "An Application Control policy has
-blocked this file", that's Smart App Control blocking the build scripts cargo
-compiles for some dependencies, not a problem with the code. It can be turned
-off under Windows Security > App & browser control, but Windows won't let you
-turn it back on without a reinstall. Building in WSL avoids it.
+blocked this file", then Smart App Control is blocking the build scripts cargo
+compiles for some dependencies. This can be turned off under Windows Security > 
+App & browser control, but Windows won't let you turn it back on without a reinstall.
+Building in WSL avoids this.
 
 ## Flashing
+
+First add the multiboot ROMs to `in/` (see [Inserting new multiboots](#inserting-new-multiboots)). Then:
 
 Hold BOOTSEL while plugging in the Pico, then:
 
@@ -51,24 +63,25 @@ cargo run --release
 That builds and loads the firmware with
 `picotool load --update --verify --execute`, and the Pico restarts into it.
 
-`Embed.toml` and `.vscode/launch.json` are set up for probe-rs, if you have a
-debug probe on the SWD pins.
-
 ## Making a .uf2
 
+First add the multiboot ROMs to `in/` (see [Inserting new multiboots](#inserting-new-multiboots)). 
+
+Then, use one of the following methods to make the .uf2 file.
+
+elf2uf2-rs:
 ```sh
 cargo install elf2uf2-rs
 cargo build --release
 elf2uf2-rs target/thumbv6m-none-eabi/release/wishmaker_dongle_firmware wishmaker_dongle_firmware.uf2
 ```
 
-picotool can convert it too:
-
+picotool:
 ```sh
 picotool uf2 convert target/thumbv6m-none-eabi/release/wishmaker_dongle_firmware -t elf wishmaker_dongle_firmware.uf2
 ```
 
-Add `--family rp2040` if your picotool asks for one.
+Add `--family rp2040` if picotool asks for one.
 
 ## Watching the log
 
@@ -109,9 +122,9 @@ What the log usually means when something goes wrong:
   the GBA's SO line. Check the link cable wiring, and that the GBA is on with
   no cartridge in (or START + SELECT held while it boots).
 - `upload failed (Protocol)` or `(CrcMismatch)` again and again: words are
-  getting corrupted on the link. A long or spliced cable can do that. Raising
-  `INTER_TRANSFER_GAP_US` in `src/gba/pio.rs` gives the GBA more time between
-  words.
+  getting corrupted on the link. This may be due to a long or spliced cable
+  Raising `INTER_TRANSFER_GAP_US` in `src/gba/pio.rs` gives the GBA more time 
+  between words.
 
 If VS Code shows "proc macro server error" on `#[entry]` or `#[interrupt]`,
 that's rust-analyzer, not the compiler. Restart the rust-analyzer server from

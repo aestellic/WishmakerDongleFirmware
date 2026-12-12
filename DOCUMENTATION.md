@@ -178,8 +178,8 @@ keeps running after a panic, so the message still makes it out.
 
 `src/utils.rs`. The LED turns on after a successful upload and off when the
 next GBA shows up. After a failure `blink_code` blinks it 2 times
-(`blink::BAD_ROM`) and pauses. What the codes mean is in 
-[SETUP.md](SETUP.md#led-blink-codes).
+(`blink::BAD_ROM`) and pauses. See
+[SETUP.md](SETUP.md#troubleshooting).
 
 ## References
 
