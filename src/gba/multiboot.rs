@@ -1,8 +1,8 @@
-//! GBA multiboot upload ("normal mode", 32-bit, single slave).
+//! GBA multiboot upload ("normal mode", 32-bit, single client).
 //!
 //! The BIOS of a GBA that is booted with no cartridge (or with START+SELECT
-//! held) waits for a master to send it a program over the link port. This
-//! module is that master. [`upload`] streams the ROM straight from a file, so
+//! held) waits for a server to send it a program over the link port. This
+//! module is that server. [`upload`] streams the ROM straight from a file, so
 //! the image never has to fit in the Pico's RAM.
 //!
 //! # References
@@ -135,9 +135,9 @@ fn find_gba<L: Link>(link: &mut L) -> Result<(), UploadError> {
     for attempt in 0..200 {
         let mut hits = 0u8;
         for _ in 0..200 {
-            // 0x6202 is the master's poll: 0x62 means "looking for slaves" and
-            // bit 1 of the low nibble stands for slave 1. A GBA waiting for
-            // multiboot answers 0x7202 ("slave 1 here") in the upper 16 bits.
+            // 0x6202 is the server's poll: 0x62 means "looking for clients" and
+            // bit 1 of the low nibble stands for client 1. A GBA waiting for
+            // multiboot answers 0x7202 ("client 1 here") in the upper 16 bits.
             // We want 15 of those in a row.
             reply = link.transfer(0x6202);
             if (reply >> 16) as u16 == 0x7202 {
@@ -151,7 +151,7 @@ fn find_gba<L: Link>(link: &mut L) -> Result<(), UploadError> {
             }
         }
         if hits == 15 {
-            // 0x6102: "recognition ok", with bit 1 set for slave 1.
+            // 0x6102: "recognition ok", with bit 1 set for client 1.
             let ack = link.transfer(0x6102);
             if (ack >> 16) as u16 == 0x7202 {
                 info!("GBA found");
@@ -261,7 +261,7 @@ pub fn upload<L: Link, R: Read + Seek>(link: &mut L, rom: &mut R) -> Result<(), 
         link.transfer(half as u32); // the GBA just counts down 0x60..0x01
     }
     link.transfer(0x6200); // header done
-    link.transfer(0x6202); // exchange slave info again
+    link.transfer(0x6202); // exchange client info again
 
     // --- 4. Palette, client data and handshake ---
     // Keep sending the palette until the GBA answers 0x73cc, where cc is a
@@ -286,7 +286,7 @@ pub fn upload<L: Link, R: Read + Seek>(link: &mut L, rom: &mut R) -> Result<(), 
         })?
     };
     debug!("header sent, client data {:#04x}", client_data);
-    // hh = 0x11 + client data of slaves 1..3. Slaves 2 and 3 aren't there,
+    // hh = 0x11 + client data of clients 1..3. clients 2 and 3 aren't there,
     // so they count as 0xFF.
     let handshake = 0x11u8
         .wrapping_add(client_data)
@@ -308,7 +308,7 @@ pub fn upload<L: Link, R: Read + Seek>(link: &mut L, rom: &mut R) -> Result<(), 
     // --- 6. Set up the CRC and the key stream (normal mode values) ---
     let mut crc: u32 = 0xC387;
     // GBATEK writes these as dword(pp,cc,cc,cc) and dword(hh,rr,rr,rr), with
-    // the two missing slaves as 0xFF. Same layout as zaksabeast's original
+    // the two missing clients as 0xFF. Same layout as zaksabeast's original
     // Portable-Pico-Multibooter, which works on hardware.
     let mut key: u32 = 0xFFFF_0000 | ((client_data as u32) << 8) | PALETTE as u32;
     let crc_final: u32 = 0xFFFF_0000 | ((random as u32) << 8) | handshake as u32;

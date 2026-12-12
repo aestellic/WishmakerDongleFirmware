@@ -1,6 +1,6 @@
-//! [`Link`] for the RP2040, using a PIO state machine as the link-port master.
+//! [`Link`] for the RP2040, using a PIO state machine as the link-port server.
 //!
-//! The GBA link port in "normal mode" is basically SPI. The master drives
+//! The GBA link port in "normal mode" is basically SPI. The server drives
 //! SC (clock), sends on the GBA's SI and receives on its SO. A single PIO
 //! state machine shifts all 32 bits, so the CPU only has to push one word and
 //! pop the reply.
@@ -47,7 +47,7 @@ const INTER_TRANSFER_GAP_US: u32 = 20;
 pub type LinkPin = Pin<DynPinId, FunctionPio0, PullDown>;
 
 /// 32-bit full-duplex GBA link (SIO normal mode, with the Pico as clock
-/// master), running on one PIO0 state machine.
+/// server), running on one PIO0 state machine.
 pub struct GbaLink<SM: StateMachineIndex> {
     _sm: StateMachine<(PIO0, SM), Running>,
     rx: Rx<(PIO0, SM)>,

@@ -9,7 +9,7 @@ information with links between types.
 
 A GBA that's switched on without a cartridge waits for a program to be sent
 over the link cable (multiboot). The firmware reads a ROM from a flash
-and sends it, acting as the master that would normally be a second GBA.
+and sends it, acting as the server that would normally be a second GBA.
 
 The link port is driven by a PIO state machine over PIO0. The Pico's USB port 
 is a serial port for the log.
@@ -70,7 +70,7 @@ The loop never halts, so the Pico never needs resetting.
 
 ## Multiboot protocol
 
-`src/gba/multiboot.rs` implements the master side of the BIOS multiboot
+`src/gba/multiboot.rs` implements the server side of the BIOS multiboot
 transfer in normal mode (32-bit, single GBA), following the "Multiboot
 Transfer Protocol" section of GBATEK. It doesn't touch hardware directly but
 goes through this trait:
@@ -99,7 +99,7 @@ over the code. On the Pico the `Link` is `GbaLink`.
 4. `0x63pp` is sent with the logo palette (`PALETTE`, 0xD1) until the GBA
    answers `0x73cc`, where `cc` is a random byte from the GBA. Then the
    handshake `0x64hh`, with `hh = 0x11 + cc + 0xFF + 0xFF` (0xFF for each of
-   the two missing slaves).
+   the two missing clients).
 5. The length is sent as `(bytes after the header) / 4 - 0x34`. The GBA
    answers `0x73rr` with another random byte.
 6. The key starts at `0xFFFF0000 | cc << 8 | pp`, and the CRC finaliser is
@@ -122,7 +122,7 @@ a row and starts counting again if the GBA answers in between.
 ## Link port (PIO0)
 
 `src/gba/pio.rs`. In normal mode the link port works like SPI with the GBA as
-the slave: the Pico drives SC, sends on the GBA's SI and reads its SO. SC
+the client: the Pico drives SC, sends on the GBA's SI and reads its SO. SC
 idles high, data changes on the falling edge and is read on the rising edge,
 MSB first.
 
