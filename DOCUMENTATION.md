@@ -60,8 +60,10 @@ Each pass of the loop handles one GBA:
 `send_rom` returns an `Outcome`, which says whether to turn the LED on or 
 blink a code. Upload errors are handled like this:
 
-- `NoGba` (the GBA went away), `Protocol` and `CrcMismatch` (corrupted
-  transfer): start over.
+- `NoGba` (the GBA went away): start over.
+- `Protocol` and `CrcMismatch` (corrupted transfer, or the GBA stopped
+  answering): start over. After 3 of these in a row the LED blinks 3 times
+  (`UPLOAD_FAILED`), then it keeps trying.
 - `TooSmall`, `TooBig`, `BadHeader`: blink 4, start over. There's no error
   screen for these, so while the GBA is still waiting it ends up here every
   pass and the code keeps blinking.
@@ -108,8 +110,11 @@ over the code. On the Pico the `Link` is `GbaLink`.
    Each 32-bit word is added to the CRC (`crc_step`, polynomial 0xC37B), the
    key advances (`key * 0x6F646573 + 1`), and the word is sent as
    `data ^ (-0x2000000 - offset) ^ key ^ 0x43202F2F`.
-8. `0x0065` is sent until the GBA answers `0x0075` (`0x0074` means busy),
-   then `0x0066` and our CRC. The GBA answers with its own CRC; if they match,
+8. `0x0065` is sent until the GBA answers `0x0075` (`0x0074` means busy). The
+   BIOS stays busy for a time that grows with the size of the ROM, so this
+   polls once a millisecond and waits up to `CRC_READY_TIMEOUT_MS` (10 s); the
+   log says how long it actually took ("GBA ready for the CRC after about N
+   ms"). Then `0x0066` and our CRC. The GBA answers with its own CRC; if they match,
    it starts the program.
 
 Every place that waits for a particular answer logs the answer it actually

@@ -15,7 +15,6 @@ embedded-hal = { version = "0.2.7", features = ["unproven"] }
 critical-section = "1.2"
 log = "0.4"
 embedded-hal-1 = { package = "embedded-hal", version = "1.0.0" }
-embedded-hal-bus = "0.1"
 pio = "0.2.1"
 pio-proc = "0.2.2"
 
@@ -25,9 +24,6 @@ rp-pico = "0.9"
 # USB: serial port for the log
 usb-device = "0.3"
 usbd-serial = "0.2"
-
-# Legacy carryover from previous version of firmware
-fatfs = { git = "https://github.com/rafalh/rust-fatfs", default-features = false, features = ["log_level_warn"] }
 
 # cargo build/run
 [profile.dev]
