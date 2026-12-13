@@ -17,12 +17,7 @@ use cortex_m::delay::Delay;
 use embedded_hal::digital::v2::OutputPin;
 use log::{debug, error, info, warn};
 use wishmaker_dongle_firmware::{
-    gba::{
-        self,
-        fallback::{self, RomSlice},
-        pio::GbaLink,
-        Link, UploadError,
-    },
+    gba::{self, fallback, pio::GbaLink, Link, UploadError},
 };
 use rp_pico::entry;
 use rp_pico::hal::{
@@ -98,6 +93,7 @@ fn main() -> ! {
     // =========================================================================
     // MAIN EXECUTION LOOP
     // =========================================================================
+    let mut link_failures: u8 = 0; // uploads in a row that failed on the link
     loop {
         info!("waiting for a GBA");
         gba::wait_for_gba(&mut link);
@@ -111,8 +107,19 @@ fn main() -> ! {
 
         match outcome {
             Outcome::RomSent => {
+                link_failures = 0;
                 let _ = status_led.set_high();
                 gba::wait_for_gba_to_leave(&mut link);
+            }
+            Outcome::LinkFailed => {
+                link_failures += 1;
+                if link_failures >= MAX_LINK_FAILURES {
+                    // Don't retry silently forever: say so on the LED, then
+                    // keep trying (the GBA may just have been bumped).
+                    error!("upload failed {} times in a row", link_failures);
+                    link_failures = 0;
+                    blink_code(&mut status_led, &mut delay, blink::UPLOAD_FAILED);
+                }
             }
             Outcome::Problem { blink, screen_sent } => {
                 if screen_sent {
@@ -132,15 +139,29 @@ enum Outcome {
     /// Something's wrong; blink the code. If `screen_sent`, the GBA is
     /// showing an error screen.
     Problem { blink: u32, screen_sent: bool },
-    /// Start over without reporting anything: the GBA went away, or the
-    /// transfer got garbled.
+    /// Start over without reporting anything: the GBA went away.
     Retry,
+    /// The transfer got garbled or the GBA stopped answering partway
+    /// through. Start over, but blink a code after
+    /// [`MAX_LINK_FAILURES`] of these in a row.
+    LinkFailed,
 }
-/// Mounts the selected ROM, or the matching error screen if the file is missing.
+
+/// How many link failures in a row before the LED reports them.
+const MAX_LINK_FAILURES: u8 = 3;
+
+/// Sends the ROM the switch selected straight from flash.
 fn send_rom<L: Link>(link: &mut L, filename: &str) -> Outcome {
-    let rom = fallback::get_rom(filename);
-    
-    match gba::upload(link, &mut RomSlice::new(rom.expect("REASON"))) {
+    let Some(rom) = fallback::get_rom(filename) else {
+        // The switch only ever selects mb_1..mb_3, so this shouldn't happen.
+        error!("no ROM called {}", filename);
+        return Outcome::Problem {
+            blink: blink::BAD_ROM,
+            screen_sent: false,
+        };
+    };
+
+    match gba::upload(link, rom) {
         Ok(()) => {
             info!("done, the GBA should be running {}", filename);
             Outcome::RomSent
@@ -149,13 +170,9 @@ fn send_rom<L: Link>(link: &mut L, filename: &str) -> Outcome {
             debug!("the GBA went away before the upload started");
             Outcome::Retry
         }
-        Err(UploadError::Fs) => {
-            debug!("something went wrong with the filesystem idk");
-            Outcome::Retry
-        }
         Err(e @ (UploadError::Protocol | UploadError::CrcMismatch)) => {
             warn!("upload failed ({:?}), starting over", e);
-            Outcome::Retry
+            Outcome::LinkFailed
         }
         Err(e @ (UploadError::TooSmall | UploadError::TooBig | UploadError::BadHeader)) => {
             // No error screen for this one. The GBA is still waiting, so

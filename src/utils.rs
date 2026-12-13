@@ -33,6 +33,8 @@ use embedded_hal::digital::v2::OutputPin;
 pub mod blink {
     /// The ROM exists on flash but isn't a usable multiboot.
     pub const BAD_ROM: u32 = 2;
+    /// The upload failed several times in a row (link or timing problem).
+    pub const UPLOAD_FAILED: u32 = 3;
 }
 
 /// Blinks `led` `count` times, then pauses, so codes shown back to back can
