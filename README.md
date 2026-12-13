@@ -52,6 +52,7 @@ See [SETUP.md](SETUP.md#troubleshooting) for more info.
 This project is fully open sourced under the [MIT License](LICENSE).
 
 # Disclaimers
+- Both the hardware and software used in this project is provided as-is, without any warranty. While the Wishmaker Dongle has been tested for proper functionality, I am not liable for any damages arising from usage of this device to itself or any device it connects to.
 - This project is neither endorsed nor affiliated with Nintendo, The Pokémon Company, and Game Freak in any way, shape, or form.
 - This device is neither designed to nor capable of circumventing any digital locks.
 - This device is not capable of being used to load a commercial video game onto a Nintendo game console, due to the 256KiB multiboot ROM size limit.
