@@ -23,7 +23,7 @@ Here's some cool multiboots I've found and/or helped develop so far:
 - [Poké Transporter GB](https://www.ptgb.net/)
 - [Pokémon Distribution ROMs](https://github.com/aestellic/AuraMewMultibootTool)
 - Animal Crossing NES->GBA Ports (you will have to find/dump these on your own)
-- [RTC Editor](https://www.gamebrew.org/wiki/RTCSET_Dump_GBA)
+- [RTC Editor](https://www.gamebrew.org/wiki/RTCSET_Dump_GBA) (Note: this is a Japanese program, but it works with all langauge cartridges to my understanding)
 
 Feel free to email me if you've found/developed a multiboot that you think should be added to this list!
 
