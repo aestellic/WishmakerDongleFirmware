@@ -4,7 +4,7 @@
 
 You will need the Wishmaker Dongle firmware (the `.uf2` file). There is no public version of the `.uf2` file as it changes depending on which multiboots are installed.
 
-- To make your own firmware (or swap out which multiboots are loaded), see [DEVELOPERS.md](DEVELOPERS.md).
+- To make your own `.uf2`, see [DEVELOPERS.md](DEVELOPERS.md).
 - If you want to use the Wishmaker Dongle as a GB-Link, download the latest GB-Link firmware [here](https://github.com/GB-Link/GBLink-Firmware/releases/latest).
 
 > Note: If you purchased the pre-setup variant from the Ko-Fi shop when ordering your Wishmaker Dongle, you will have been provided the .uf2 firmware file in your DMs.
